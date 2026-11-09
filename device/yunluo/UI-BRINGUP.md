@@ -171,9 +171,10 @@ xprop plus the existing Plasma stack. Generate the deterministic overlay with
 `./scripts/build.sh ui out/bookos-yunluo-ui.tar.gz`: it builds only missing
 artefacts (PQ tool, touch bridge, KWin shim, audio bridge, VHCI module; set
 `BOOKOS_REBUILD=1` to rebuild all) and then runs `scripts/package-yunluo-ui.py`.
-The audio bridge needs a Linux NDK r26d and the device's tinyalsa (see
-`scripts/build-yunluo-audio-bridge.sh`); until then the earlier build in
-`out/ui-audio/` is reused.
+The audio bridge needs Android NDK r26d (Linux, or the Windows NDK through WSL)
+and the device's tinyalsa, configured in `config/device.local.conf` (see
+`scripts/build-yunluo-audio-bridge.sh`). The PQ tool, KWin shim and audio bridge
+rebuild byte-identical to the RC33 artefacts; the touch bridge is deterministic.
 Verify the adjacent SHA-256 file after transferring it, then unpack into the
 device staging area and run `install-ui.sh <source-directory>` as root **inside
 the Debian chroot**. The installer also verifies the bundle's file manifest.

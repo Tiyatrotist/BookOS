@@ -2,3 +2,7 @@
 # (`fastboot getvar serialno` or `getprop ro.serialno`). The UI packager puts it
 # into the checksummed bundle; install-ui.sh refuses a device that does not match.
 BOOKOS_DEVICE_SERIAL=<DEVICE_SERIAL>
+
+# Optional: inputs for scripts/build-yunluo-audio-bridge.sh.
+# ANDROID_NDK_ROOT=/mnt/c/Users/<you>/AppData/Local/Android/Sdk/ndk/26.3.11579264
+# TINYALSA_DIR=/path/with/include/tinyalsa/asoundlib.h/and/libtinyalsa.so
