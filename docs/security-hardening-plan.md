@@ -55,6 +55,12 @@ framework up, about 2 days of uptime. The last BookOS boot (slot A) was
 | Other `/dev` nodes with uid or gid 1000 | 138, among them `mali0`, `dri/card0`, `uinput`, `rpmb0`, TEE and keymaster nodes, camera, `ttyGS*` | — |
 | Network | `wlan0` up with a LAN address | — |
 
+Applied 2026-11-09 (the only device change so far): the six `bookos-rootfs-*`
+images were changed from 0666 to **0600** (owner unchanged, `shell`). The image
+is mounted by `bookos-start.sh` running as uid 0, which DAC override covers;
+this is not yet confirmed by a BookOS boot.
+Rollback: `adb shell chmod 666 /data/local/tmp/bookos-rootfs-*`.
+
 Consequence: **phase 4 (desktop uid/gid away from 1000, private `/dev`) is the
 decisive fix.** Phase 2 (key-only SSH) stays first because it is cheap and
 removes the remote entry. Until phase 4 is done, treat any code running as the
