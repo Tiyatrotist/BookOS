@@ -38,10 +38,33 @@ Restricting sudo closes only the first one:
 recovery anchor. The cheapest high-value fix is to shut T1 (phase 2). T2 needs
 the architectural work in phase 4. Pinned sudo (phase 3) only helps after phase 4.
 
-## 2. Recovery facts (verified from logs and source; rehearse in phase 1)
+## 1a. Phase-1 inventory results (2026-11-09, read-only over adb as `shell`)
 
-- `/data/local/tmp/bookos-start.sh` is **root:root 0755**. adb `shell` cannot
-  edit it, but can **replace** it, because the directory is shell-owned:
+The tablet was running **stock Android on slot B**: SELinux enforcing, the
+framework up, about 2 days of uptime. The last BookOS boot (slot A) was
+2026-10-28. No sshd was listening. These facts hold for slot A too, because
+`/data` is shared and the `/dev` ownership comes from the same vendor ueventd:
+
+| Fact | Value | Effect |
+|---|---|---|
+| `/data` | `1000:1000 0771` | Confirms root path 2: the desktop uid owns `/data`. |
+| `/data/local`, `/data/local/tmp` | `0:0 0751`, `2000:2000 0771` | Rename of `/data/local` by uid 1000 is possible. |
+| `bookos-start.sh` | **`2000:2000 0755`** (shell-owned; the root-owned copies are old backups) | adb `shell` can edit it in place, which makes break-glass simpler (see §2). |
+| Rootfs images (`rc13-8g.ext4` and older) | `2000:2000 **0666**` | Any uid can write them. |
+| Block devices `sda` `sdb` `sdc` (whole UFS LUNs), `nvram`, `proinfo`, `para`, `otp`, `seccfg`, `frp` | **`brw-rw---- root:1000`** | **The desktop user's own group (gid 1000) can write the raw disks, including slot B, with no sudo at all.** |
+| Other `/dev` nodes with uid or gid 1000 | 138, among them `mali0`, `dri/card0`, `uinput`, `rpmb0`, TEE and keymaster nodes, camera, `ttyGS*` | — |
+| Network | `wlan0` up with a LAN address | — |
+
+Consequence: **phase 4 (desktop uid/gid away from 1000, private `/dev`) is the
+decisive fix.** Phase 2 (key-only SSH) stays first because it is cheap and
+removes the remote entry. Until phase 4 is done, treat any code running as the
+desktop user as able to brick the tablet.
+
+## 2. Recovery facts (verified from logs, source and the inventory; rehearse in phase 1)
+
+- `/data/local/tmp/bookos-start.sh` is **shell-owned (2000:2000 0755)** on this
+  unit, so adb `shell` can edit it in place. If a later install makes it
+  root-owned, `shell` can still **replace** it, because the directory is shell-owned:
   `adb push x /data/local/tmp/bookos-start.sh.new`, then
   `adb shell 'chmod 0755 …new && mv -f …new /data/local/tmp/bookos-start.sh'`.
   The bridge runs it at the next boot as uid 0 (retrying up to 60× on a
