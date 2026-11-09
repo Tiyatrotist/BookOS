@@ -66,6 +66,27 @@ decisive fix.** Phase 2 (key-only SSH) stays first because it is cheap and
 removes the remote entry. Until phase 4 is done, treat any code running as the
 desktop user as able to brick the tablet.
 
+## 1b. Phase-1 rehearsal results (2026-11-09)
+
+| Step | Result |
+|---|---|
+| On slot B, adb `shell` replaces `bookos-start.sh` with a copy that has `echo BREAKGLASS-TEST` after the `/data` bind mount | OK |
+| Bootloader gate | Passed: yunluo, unlocked, not fastbootd, slot-count 2, slot A bootable |
+| `fastboot --set-active=a`, reboot | BookOS booted from slot A in about 20 s with no unlock wait. The 0600 rootfs image mounted. The log shows `BREAKGLASS-TEST`, and Plasma Wayland reached ready. **Break-glass works end to end.** |
+| `--set-active=b`, reboot | Stock Android on slot B, boot completed. |
+
+**New finding: slot A boots are not marked successful.**
+- After the BookOS boot, the bootloader reported `slot-successful:a=no` with `retry:a=5`.
+- The original start script was restored *during* the BookOS session, but it **reverted** after the reboot to B. The deleted backup reappeared as well.
+- The most likely cause is Android's userdata checkpointing: after a slot switch, `/data` writes are rolled back unless the new slot's boot is marked successful.
+
+Consequences, to confirm from Android root on the next BookOS boot (`vdc checkpoint needsCheckpoint`, `bootctl`):
+- **`/data` changes made while BookOS runs may be lost.** That includes the Debian rootfs image itself.
+- **Every BookOS boot uses one of slot A's retries.** When they run out, the bootloader marks A unbootable and falls back to B, which may be why the tablet was found on B.
+- Changes that must persist should be made from slot B, or only after a decision on marking A successful.
+
+That decision trades persistence against the automatic fallback to B. It is a separate design task; nothing has been changed for it.
+
 ## 2. Recovery facts (verified from logs, source and the inventory; rehearse in phase 1)
 
 - `/data/local/tmp/bookos-start.sh` is **shell-owned (2000:2000 0755)** on this
