@@ -436,8 +436,12 @@ def main():
             },
         }
         inspection = {
-            "execute_now": False, "abort_unless": {"product": "yunluo", "unlocked": "yes", "slot-count": "2"},
-            "queries": ["product", "version-bootloader", "secure", "unlocked", "current-slot", "slot-count",
+            "execute_now": False,
+            "abort_unless": {"serialno": "BOOKOS_DEVICE_SERIAL (config/device.local.conf)",
+                             "product": "yunluo", "unlocked": "yes",
+                             "is-userspace": "no (or not reported by the bootloader LK; never yes)",
+                             "slot-count": "2"},
+            "queries": ["serialno", "is-userspace", "product", "version-bootloader", "secure", "unlocked", "current-slot", "slot-count",
                         "slot-successful:a", "slot-successful:b", "slot-unbootable:a", "slot-unbootable:b",
                         "slot-retry-count:a", "slot-retry-count:b", "has-slot:boot", "has-slot:vendor_boot",
                         "has-slot:vbmeta", "partition-size:boot_a", "partition-size:boot_b",

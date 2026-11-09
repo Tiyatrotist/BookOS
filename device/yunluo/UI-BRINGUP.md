@@ -167,8 +167,13 @@ It is a software check, not proof of touch accuracy or physical panel output.
 ## Installation and rollback
 
 Dependencies are in `config/desktop-packages.list`: PyQt6, xinput, xrandr,
-xprop plus the existing Plasma stack. Generate the deterministic overlay using
-`python3 scripts/package-yunluo-ui.py work/ui-rc1/bookos-ui-rc1.tar.gz`.
+xprop plus the existing Plasma stack. Generate the deterministic overlay with
+`./scripts/build.sh ui out/bookos-yunluo-ui.tar.gz`: it builds only missing
+artefacts (PQ tool, touch bridge, KWin shim, audio bridge, VHCI module; set
+`BOOKOS_REBUILD=1` to rebuild all) and then runs `scripts/package-yunluo-ui.py`.
+The audio bridge needs a Linux NDK r26d and the device's tinyalsa (see
+`scripts/build-yunluo-audio-bridge.sh`); until then the earlier build in
+`out/ui-audio/` is reused.
 Verify the adjacent SHA-256 file after transferring it, then unpack into the
 device staging area and run `install-ui.sh <source-directory>` as root **inside
 the Debian chroot**. The installer also verifies the bundle's file manifest.
@@ -186,10 +191,13 @@ The unit serial is never stored in Git. Before packaging, copy
 the GUI, backlight, power, audio, network, Plymouth, seat-broker and Wayland-input
 gates read that file and refuse to run if it is missing or malformed.
 
-- Deploy new scripts only through `install-ui.sh`. Never copy a single new
-  gated script (for example `bookos-network.sh`, which the installer does not
-  deploy, or `bookos-backlight.sh`) onto a device that has no serial file: it
-  stops fail-closed, and a stopped backlight helper leaves the panel dark.
+- Deploy new scripts only through `install-ui.sh`. It installs
+  `bookos-network.sh` and `/usr/local/sbin/bookos-touch-bridge` only when they
+  are absent, and reports when the deployed network script differs from the
+  bundle; such an update must be done deliberately and tested with a reboot.
+  Never copy a single new gated script (for example `bookos-backlight.sh`) onto
+  a device that has no serial file: it stops fail-closed, and a stopped
+  backlight helper leaves the panel dark.
 - Before rebooting, confirm over SSH (port 2222, which has no serial gate) that
   `/data/local/tmp/bookos-device-serial` equals `getprop ro.serialno`.
 - UI bundles in `out/` contain `device-serial`; keep them local and never attach

@@ -3,8 +3,10 @@
 The offline gate result is **READY FOR CONTROLLED BOOT TEST**. This means the RC
 and rollback inputs are internally complete. It does not authorize a write. A
 future test must begin with the separate read-only inspection phase and must
-abort unless the product is `yunluo`, the bootloader reports `unlocked: yes`,
-and both A/B slots and recovery inputs match this report.
+abort unless the serial equals `BOOKOS_DEVICE_SERIAL` (gitignored
+`config/device.local.conf`), the product is `yunluo`, the bootloader reports
+`unlocked: yes` and is not in userspace fastbootd, and both A/B slots and
+recovery inputs match this report.
 
 No device operation was performed while producing this result.
 
@@ -133,13 +135,14 @@ capability result. The RAM-boot route is closed and must not be retried.
 ## Safe device inspection phase
 
 `scripts/inspect-yunluo-fastboot-readonly.sh` contains only explicit `getvar`
-queries. It reads product, lock/security state, current slot, both slots' success,
+queries. It reads serial, is-userspace, product, lock/security state, current slot, both slots' success,
 unbootable and retry values, slot support, and exact boot/vendor_boot/vbmeta
 partition sizes. It does not use the broad `getvar all` query and contains no
 write, slot-change, boot, continue, or reboot operation. Stored rollback indexes
 are not exposed by this yunluo getvar table and cannot be claimed as inspected.
 
-The future phase must abort unless product is yunluo, unlocked is yes, slot count
+The future phase must abort unless the serial matches `BOOKOS_DEVICE_SERIAL`,
+is-userspace is not `yes`, product is yunluo, unlocked is yes, slot count
 is two, one slot is currently successful, and all partition sizes match the
 offline scatter values. The script was prepared but was not run in this task.
 

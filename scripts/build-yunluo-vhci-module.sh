@@ -3,17 +3,23 @@
 set -euo pipefail
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-KERNEL_DIR="$ROOT_DIR/kernel/upstream/kernel_xiaomi-yunluo"
+KERNEL_DIR="${BOOKOS_KERNEL_DIR:-$ROOT_DIR/kernel/upstream/kernel_xiaomi-yunluo}"
 KERNEL_OUT="${BOOKOS_KERNEL_OUT:-$ROOT_DIR/kernel/android-build/out/bookos-target-validation}"
 MODULE_OUT="${BOOKOS_VHCI_OUT:-$ROOT_DIR/out/ui-modules/kbuild}"
 DESTINATION="$ROOT_DIR/out/ui-modules/hci_vhci.ko"
-TOOLCHAIN="$ROOT_DIR/kernel/android-build/prebuilts-master/clang/host/linux-x86/clang-r416183b/bin"
+TOOLCHAIN="${BOOKOS_TOOLCHAIN:-$ROOT_DIR/kernel/android-build/prebuilts-master/clang/host/linux-x86/clang-r416183b/bin}"
 JOBS="${JOBS:-8}"
 
-test -f "$KERNEL_OUT/.config"
-test -f "$KERNEL_OUT/Module.symvers"
+need() { [ -e "$1" ] || { echo "missing $2: $1" >&2; exit 1; }; }
+need "$KERNEL_DIR/scripts/config" "yunluo kernel source (set BOOKOS_KERNEL_DIR=)"
+need "$KERNEL_OUT/.config" "validated kernel build output (set BOOKOS_KERNEL_OUT= or run scripts/build-kernel.sh build)"
+need "$KERNEL_OUT/Module.symvers" "Module.symvers of the validated kernel build"
+need "$TOOLCHAIN/clang" "Android clang r416183b toolchain directory (set BOOKOS_TOOLCHAIN=)"
 export PATH="$TOOLCHAIN:$PATH"
-"$TOOLCHAIN/clang" --version | grep -q 'based on r416183b) clang version 12.0.5'
+"$TOOLCHAIN/clang" --version | grep -q 'based on r416183b) clang version 12.0.5' || {
+    echo "clang in $TOOLCHAIN is not Android clang 12.0.5 r416183b; the module ABI would not match" >&2
+    exit 1
+}
 
 rm -rf "$MODULE_OUT"
 mkdir -p "$MODULE_OUT" "$(dirname "$DESTINATION")"

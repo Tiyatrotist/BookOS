@@ -8,8 +8,10 @@ if [[ -n "${ANDROID_SERIAL:-}" ]]; then
   SERIAL_ARGS=(-s "$ANDROID_SERIAL")
 fi
 
+# serialno must equal BOOKOS_DEVICE_SERIAL (config/device.local.conf) and
+# is-userspace must not be "yes" before any later write step is considered.
 queries=(
-  product version-bootloader secure unlocked current-slot slot-count
+  serialno is-userspace product version-bootloader secure unlocked current-slot slot-count
   slot-successful:a slot-successful:b slot-unbootable:a slot-unbootable:b
   slot-retry-count:a slot-retry-count:b
   has-slot:boot has-slot:vendor_boot has-slot:vbmeta

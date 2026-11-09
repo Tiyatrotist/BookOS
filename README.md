@@ -47,22 +47,34 @@ No BookOS image is currently considered production-ready.
 
 ```text
 BookOS/
-├── apps/          # BookOS applications
-├── branding/      # Logos, icons, wallpapers, boot visuals
-├── config/        # Build and package configuration
-├── device/        # Device-specific configurations
-├── docs/          # Architecture and development documentation
-├── kde/           # KDE/Plasma customization
-├── kernel/        # Kernel integration/build configuration
-├── scripts/       # Build and development scripts
-└── build/         # Local/generated build output (ignored)
+├── config/        # Build/package configuration; device.local.conf (ignored) holds the unit serial
+├── device/yunluo/ # Redmi Pad runtime: launchers, Plasma Wayland session, UI helpers, Plymouth
+├── docs/          # Architecture, kernel, boot integration and release-candidate notes
+├── kernel/        # Kernel build profile and patches (sources/toolchains fetched, ignored)
+├── scripts/       # Build, packaging and offline validation scripts
+├── tests/         # Offline unit tests (python3 -m unittest discover -s tests)
+├── build/         # Generated rootfs (ignored)
+├── out/           # Generated artefacts and UI bundles (ignored)
+├── stock/         # Stock firmware for recovery (ignored, never committed)
+└── work/          # Local evidence and scratch builds (ignored)
 ```
+
+Planned, not yet present: `apps/` (BookOS applications), `branding/` and `kde/`
+(Fusion shell and Plasma customization).
 
 ## Development
 
-The first development environment will target Windows + WSL2 + Ubuntu for ARM64 cross-development.
+Development runs on Windows + WSL2 (Debian 13) with ARM64 cross-compilation.
 
-The project will prioritize reproducible builds and will keep generated artifacts out of Git.
+```sh
+./scripts/build.sh info                     # configuration summary
+sudo ./scripts/build.sh bootstrap-rootfs    # Debian ARM64 rootfs (also the cross-build sysroot)
+./scripts/build-kernel.sh build             # validated yunluo kernel
+./scripts/build.sh ui                       # UI overlay bundle, see device/yunluo/UI-BRINGUP.md
+python3 -m unittest discover -s tests       # offline tests
+```
+
+Builds aim to be reproducible, and generated artefacts stay out of Git.
 
 Kernel workflows:
 

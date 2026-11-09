@@ -33,36 +33,32 @@ def device_serial(root=ROOT):
     return serial
 
 
-def package(destination):
-    source = ROOT / 'device/yunluo'
+# Bundle path -> (artefact under the repo root, script that produces it).
+ARTEFACTS = {
+    'lib/libbookos-kwin-transform.so': ('out/ui-shim/libbookos-kwin-transform.so',
+                                        'scripts/build-yunluo-ui-shim.sh'),
+    'lib/bookos-audio-bridge': ('out/ui-audio/bookos-audio-bridge',
+                                'scripts/build-yunluo-audio-bridge.sh'),
+    'lib/bookos-mtk-pq-bypass': ('out/ui-tools/bookos-mtk-pq-bypass',
+                                 'scripts/build-yunluo-pq-tool.sh'),
+    'lib/bookos-touch-bridge': ('out/ui-tools/bookos-touch-bridge',
+                                'scripts/build-yunluo-touch-bridge.sh'),
+    'lib/hci_vhci.ko': ('out/ui-modules/hci_vhci.ko',
+                        'scripts/build-yunluo-vhci-module.sh'),
+}
+
+
+def package(destination, root=ROOT):
+    source = root / 'device/yunluo'
     files = {str(p.relative_to(source)): p.read_bytes()
              for p in sorted(source.rglob('*'))
              if p.is_file() and '__pycache__' not in p.parts and p.suffix != '.pyc'}
-    transform = ROOT / 'out/ui-shim/libbookos-kwin-transform.so'
-    if not transform.is_file():
-        raise SystemExit(
-            'missing out/ui-shim/libbookos-kwin-transform.so; '
-            'build the AArch64 QPainter transform shim first')
-    files['lib/libbookos-kwin-transform.so'] = transform.read_bytes()
-    audio_bridge = ROOT / 'out/ui-audio/bookos-audio-bridge'
-    if not audio_bridge.is_file():
-        raise SystemExit(
-            'missing out/ui-audio/bookos-audio-bridge; '
-            'build the yunluo tinyalsa FIFO bridge first')
-    files['lib/bookos-audio-bridge'] = audio_bridge.read_bytes()
-    pq_tool = ROOT / 'out/ui-tools/bookos-mtk-pq-bypass'
-    if not pq_tool.is_file():
-        raise SystemExit(
-            'missing out/ui-tools/bookos-mtk-pq-bypass; '
-            'run scripts/build-yunluo-pq-tool.sh first')
-    files['lib/bookos-mtk-pq-bypass'] = pq_tool.read_bytes()
-    vhci_module = ROOT / 'out/ui-modules/hci_vhci.ko'
-    if not vhci_module.is_file():
-        raise SystemExit(
-            'missing out/ui-modules/hci_vhci.ko; '
-            'run scripts/build-yunluo-vhci-module.sh first')
-    files['lib/hci_vhci.ko'] = vhci_module.read_bytes()
-    files['device-serial'] = (device_serial() + '\n').encode()
+    for name, (artefact, builder) in ARTEFACTS.items():
+        path = root / artefact
+        if not path.is_file():
+            raise SystemExit(f'missing {artefact}; run {builder} first')
+        files[name] = path.read_bytes()
+    files['device-serial'] = (device_serial(root) + '\n').encode()
     files['SHA256SUMS'] = ''.join(
         f'{hashlib.sha256(data).hexdigest()}  {name}\n'
         for name, data in files.items()).encode()

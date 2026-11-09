@@ -73,6 +73,17 @@ install -m 0755 "$SOURCE/lib/bookos-audio-bridge" \
     /mnt/android-data/local/tmp/bookos-audio-bridge
 install -m 0755 "$SOURCE/lib/bookos-mtk-pq-bypass" \
     /usr/local/sbin/bookos-mtk-pq-bypass
+# bookos-gui.sh refuses to start without the touch bridge. Provide it on fresh
+# rootfs images, but never replace a binary already validated on this unit.
+TOUCH_BRIDGE=/usr/local/sbin/bookos-touch-bridge
+if [ -x "$TOUCH_BRIDGE" ]; then
+    echo "Keeping existing $TOUCH_BRIDGE"
+else
+    if [ -e "$TOUCH_BRIDGE" ]; then
+        cp -p "$TOUCH_BRIDGE" "$BACKUP/bookos-touch-bridge"
+    fi
+    install -m 0755 "$SOURCE/lib/bookos-touch-bridge" "$TOUCH_BRIDGE"
+fi
 install -Dm 0644 "$SOURCE/audio/volume-prime.wav" \
     /usr/local/share/bookos/volume-prime.wav
 /bin/sh "$SOURCE/plymouth/install.sh"
@@ -183,5 +194,15 @@ for NAME in bookos-start.sh bookos-gui.sh bookos-backlight.sh bookos-power.sh \
     fi
     install -m 0755 "$SOURCE/$NAME" "/mnt/android-data/local/tmp/$NAME"
 done
+# bookos-start.sh launches bookos-network.sh at boot. Earlier units received it
+# by hand, so never swap a deployed copy silently: install it only when absent
+# and report a difference for a deliberate, separately tested update.
+NETWORK_SCRIPT=/mnt/android-data/local/tmp/bookos-network.sh
+if [ ! -e "$NETWORK_SCRIPT" ]; then
+    install -m 0755 "$SOURCE/bookos-network.sh" "$NETWORK_SCRIPT"
+elif ! cmp -s "$NETWORK_SCRIPT" "$SOURCE/bookos-network.sh"; then
+    echo "Note: deployed bookos-network.sh differs from the bundle and was kept;"
+    echo "      review the diff and update it deliberately after a tested reboot."
+fi
 python3 -m py_compile /usr/local/lib/bookos/*.py
 echo "BookOS UI installed. Backup: $BACKUP"
