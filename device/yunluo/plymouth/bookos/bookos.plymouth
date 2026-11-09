@@ -1,0 +1,8 @@
+[Plymouth Theme]
+Name=BookOS
+Description=Black background, white wordmark, rotating infinity
+ModuleName=script
+
+[script]
+ImageDir=/usr/share/plymouth/themes/bookos
+ScriptFile=/usr/share/plymouth/themes/bookos/bookos.script

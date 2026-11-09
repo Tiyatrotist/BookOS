@@ -1,0 +1,21 @@
+diff --git a/drivers/power/supply/mtk_battery.c b/drivers/power/supply/mtk_battery.c
+index b07048a03..1e625e5c7 100644
+--- a/drivers/power/supply/mtk_battery.c
++++ b/drivers/power/supply/mtk_battery.c
+@@ -955,7 +955,15 @@ void bms_service_data_init(struct mtk_battery *gm)
+ 
+ 	bs_data = &gm->bs_data;
+ 	bs_data->bms_psd.name = "bms",
+-	bs_data->bms_psd.type = POWER_SUPPLY_TYPE_BATTERY;
++	/*
++	 * The BMS is the fuel-gauge data source for the real "battery" power
++	 * supply above; it is not a second system battery.  Advertising both as
++	 * POWER_SUPPLY_TYPE_BATTERY makes UPower combine the BMS charge_full with
++	 * its missing capacity and report a false critical percentage.  Keep the
++	 * named power_supply for in-kernel/vendor clients, but expose an unknown
++	 * type so desktop power managers ignore it as an independent battery.
++	 */
++	bs_data->bms_psd.type = POWER_SUPPLY_TYPE_UNKNOWN;
+ 	bs_data->bms_psd.properties = bms_props;
+ 	bs_data->bms_psd.num_properties = ARRAY_SIZE(bms_props);
+ 	bs_data->bms_psd.get_property = bms_psy_get_property;

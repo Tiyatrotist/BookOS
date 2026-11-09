@@ -1,0 +1,8 @@
+diff --git a/arch/arm64/configs/yunluo_gki.fragment b/arch/arm64/configs/yunluo_gki.fragment
+index 24927b43a..e64f017f3 100644
+--- a/arch/arm64/configs/yunluo_gki.fragment
++++ b/arch/arm64/configs/yunluo_gki.fragment
+@@ -407,0 +408,3 @@ CONFIG_MTK_SCP_AUDIO=m
++# BookOS / stock security configuration
++CONFIG_KASAN=y
++CONFIG_KASAN_HW_TAGS=y

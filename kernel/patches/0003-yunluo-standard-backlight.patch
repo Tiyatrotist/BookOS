@@ -1,0 +1,97 @@
+diff --git a/arch/arm64/configs/yunluo_gki.fragment b/arch/arm64/configs/yunluo_gki.fragment
+index 24927b43a..4b0aff39b 100644
+--- a/arch/arm64/configs/yunluo_gki.fragment
++++ b/arch/arm64/configs/yunluo_gki.fragment
+@@ -398,6 +398,10 @@ CONFIG_MTK_MDP_MTEE_SUPPORT=m
+ CONFIG_MTK_RECU_FENCE_LOCK=y
+ CONFIG_MTK_SCP_AUDIO=m
+ 
++# Expose the MediaTek panel LED through the standard Linux backlight class so
++# KDE PowerDevil can use its native brightness control.
++CONFIG_BACKLIGHT_LED=y
++
+ # CONFIG_MTK_CCCI_DEVICES is not set
+ # CONFIG_MTK_MD1_SUPPORT is not set
+ # CONFIG_MTK_ECCCI_DRIVER is not set
+diff --git a/arch/arm64/boot/dts/mediatek/mt6789.dts b/arch/arm64/boot/dts/mediatek/mt6789.dts
+index 0bbca9520..e00a176ea 100644
+--- a/arch/arm64/boot/dts/mediatek/mt6789.dts
++++ b/arch/arm64/boot/dts/mediatek/mt6789.dts
+@@ -29,6 +29,12 @@ / {
+ 	#address-cells = <2>;
+ 	#size-cells = <2>;
+ 
++	bookos_backlight: bookos-backlight {
++		compatible = "led-backlight";
++		leds = <&bookos_panel_led>;
++		default-brightness-level = <256>;
++	};
++
+ 	aliases {
+ 		i2c0 = &i2c0;
+ 		i2c1 = &i2c1;
+@@ -2543,7 +2549,7 @@ cpu_pll: mcusys_pll1u_top@1000c000 {
+ 		};
+ 
+ 		mtk_leds: mtk_leds {
+-			backlight {
++			bookos_panel_led: backlight {
+ 				label = "lcd-backlight";
+ 				max-brightness = <255>;
+ 				max-hw-brightness = <2047>;
+diff --git a/drivers/leds/leds-mtk-disp.c b/drivers/leds/leds-mtk-disp.c
+index 1e08b58c5..6e3e1961f 100644
+--- a/drivers/leds/leds-mtk-disp.c
++++ b/drivers/leds/leds-mtk-disp.c
+@@ -46,6 +46,13 @@ static int led_disp_create_fwnode(struct device *dev, struct mt_leds_disp *priv)
+ 				led_data->conf.cdev.name, ret);
+ 			return ret;
+ 		}
++		/*
++		 * The shared MTK helper registers without led_init_data, leaving the
++		 * class device detached from this child DT node.  Keep that identity so
++		 * phandle consumers such as led-backlight can resolve lcd-backlight.
++		 */
++		led_data->conf.cdev.dev->fwnode = fwnode;
++		led_data->conf.cdev.dev->of_node = to_of_node(fwnode);
+ 		priv->num_leds++;
+ 
+ 		pr_info("parse led: %s, num: %d", led_data->conf.cdev.name, priv->num_leds);
+diff --git a/drivers/leds/leds-mtk.c b/drivers/leds/leds-mtk.c
+index 88b117e1f..443d16ff0 100644
+--- a/drivers/leds/leds-mtk.c
++++ b/drivers/leds/leds-mtk.c
+@@ -262,10 +262,14 @@ static int mtk_set_brightness(struct led_classdev *led_cdev,
+ 	led_debug_log(led_dat, brightness, trans_level);
+ 
+ 	mutex_lock(&led_dat->led_access);
+-	if (!led_conf->aal_enable) {
+-		mtk_set_hw_brightness(led_dat, trans_level);
+-		led_dat->last_hw_brightness = trans_level;
+-	}
++	/*
++	 * BookOS has no Android AAL userspace consumer.  Once AAL has been
++	 * enabled, forwarding only the notifier therefore leaves desktop
++	 * brightness writes queued forever.  Program the panel for every standard
++	 * LED/backlight write while retaining the notifier for vendor observers.
++	 */
++	mtk_set_hw_brightness(led_dat, trans_level);
++	led_dat->last_hw_brightness = trans_level;
+ 	mutex_unlock(&led_dat->led_access);
+ 
+ 	call_notifier(LED_BRIGHTNESS_CHANGED, led_conf);
+diff --git a/drivers/video/backlight/led_bl.c b/drivers/video/backlight/led_bl.c
+index 1020e4405..c35fe3dcf 100644
+--- a/drivers/video/backlight/led_bl.c
++++ b/drivers/video/backlight/led_bl.c
+@@ -200,8 +200,8 @@ static int led_bl_probe(struct platform_device *pdev)
+ 	props.type = BACKLIGHT_RAW;
+ 	props.max_brightness = priv->max_brightness;
+ 	props.brightness = priv->default_brightness;
+-	props.power = (priv->default_brightness > 0) ? FB_BLANK_POWERDOWN :
+-		      FB_BLANK_UNBLANK;
++	props.power = (priv->default_brightness > 0) ? FB_BLANK_UNBLANK :
++		      FB_BLANK_POWERDOWN;
+ 	priv->bl_dev = backlight_device_register(dev_name(&pdev->dev),
+ 			&pdev->dev, priv, &led_bl_ops, &props);
+ 	if (IS_ERR(priv->bl_dev)) {

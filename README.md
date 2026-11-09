@@ -64,6 +64,13 @@ The first development environment will target Windows + WSL2 + Ubuntu for ARM64 
 
 The project will prioritize reproducible builds and will keep generated artifacts out of Git.
 
+Kernel workflows:
+
+- [WSL kernel build](docs/kernel-build.md)
+- [Offline boot/vendor_boot integration](docs/boot-integration.md)
+- [Pre-flash release-candidate gate](docs/preflash-rc.md)
+- [Yunluo daily-use release candidate](docs/daily-driver-rc.md)
+
 ## License
 
 BookOS project files are licensed under the MIT License unless a subdirectory or component states otherwise. Third-party components retain their respective licenses.

@@ -1,10 +1,51 @@
 # KDE Plasma 6 desktop foundation
 kde-plasma-desktop
 kwin-wayland
+kwin-x11
 sddm
 xwayland
+xserver-xorg-input-evdev
 plasma-wayland-protocols
 
 # Common desktop hardware/session integration
 polkit-kde-agent-1
 network-manager
+plasma-nm
+bluez
+bluedevil
+wpasupplicant
+iproute2
+konsole
+pipewire
+pipewire-pulse
+wireplumber
+plasma-pa
+pulseaudio-utils
+udisks2
+powerdevil
+python3-pyqt6
+python3-dbus-next
+qt6-virtualkeyboard-plugin
+qml6-module-qtquick-virtualkeyboard
+# KWin needs a Wayland input-method server for a system-wide touch keyboard.
+# Qt Virtual Keyboard alone is only an in-process plugin.
+maliit-keyboard
+# Maliit is Qt 5 and needs this platform plugin to connect to KWin's private
+# Wayland input-method socket. It is only a recommendation upstream.
+qtwayland5
+xinput
+x11-xserver-utils
+x11-utils
+plymouth
+
+# Daily-use application baseline
+systemsettings
+kinfocenter
+firefox-esr
+kate
+plasma-systemmonitor
+okular
+gwenview
+ark
+kde-spectacle
+kcalc

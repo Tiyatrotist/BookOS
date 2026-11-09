@@ -1,0 +1,61 @@
+{
+  "avbtool": {
+    "path": "kernel/android-build/prebuilts/kernel-build-tools/linux-x86/bin/avbtool",
+    "sha256": "063d7c7a19744ceeb72553c95962ac98fff977fc27f5f95e6063c2f15f8d3e88"
+  },
+  "device": "yunluo",
+  "kernel": {
+    ".config": {
+      "path": ".config",
+      "sha256": "32be35bcefd4df3c88f0c13e6f0e8d1180783d13bde8bbed5f6c27b89fba0bc2"
+    },
+    "Image.gz": {
+      "path": "arch/arm64/boot/Image.gz",
+      "sha256": "8f9b8e64fd5afeb7fe14b63f63eeb8afb4f4f16917027742f76de969d0181f66"
+    },
+    "Module.symvers": {
+      "path": "Module.symvers",
+      "sha256": "78c4a779a5cff06c11b455d3de600ed4dfe47973dc6ef44815ceefd832e2d48f"
+    },
+    "dtb": {
+      "path": "arch/arm64/boot/dts/mediatek/mt6789.dtb",
+      "sha256": "4c8e67c70c369cdd66d1c12868d4d6b3b0d190b370e706f7c45008b42874f88d"
+    }
+  },
+  "schema_version": 1,
+  "stock": {
+    "boot": {
+      "path": "boot.img",
+      "sha256": "b7965ea9f6c80889ff7cc954316b987a14a19ac89ccc51a77c576e79e692fb6e"
+    },
+    "dtbo": {
+      "path": "dtbo.img",
+      "sha256": "cd32ac58961642be9054676c4f85b19e609db9af4a928a6ba04ca4079e5673d8"
+    },
+    "scatter": {
+      "path": "MT6789_Android_scatter.txt",
+      "sha256": "3798591802eb620efdf6178b826af7b3c53f40acfbef2c05c6d79e4392fcdc04"
+    },
+    "super": {
+      "path": "super.img",
+      "sha256": "7b522b6d314fc63dd51625b581dd714be16c7e0a1054cd1a3d331ab64fa50d2a"
+    },
+    "vbmeta": {
+      "path": "vbmeta.img",
+      "sha256": "8ddc416746fef91722cf0843a607f44748b12306e7ce16adf11fc75552895fcb"
+    },
+    "vbmeta_system": {
+      "path": "vbmeta_system.img",
+      "sha256": "8cc6ad360e6ba214769644866bfdec021e7a67252cbf965529a188a951dfcf8e"
+    },
+    "vbmeta_vendor": {
+      "path": "vbmeta_vendor.img",
+      "sha256": "f2b99ec0c1370ce3309499e4b9eec78b9521cdb7fbe45d4064a61a70ddaee677"
+    },
+    "vendor_boot": {
+      "path": "vendor_boot.img",
+      "sha256": "85482784518319b3bca6e6e128012bcd549ec6577594ff03131407a011aedd06"
+    }
+  },
+  "stock_release": "OS1.0.8.0.ULYTRXM"
+}

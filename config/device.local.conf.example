@@ -1,0 +1,4 @@
+# Copy to config/device.local.conf (gitignored) and set your unit's serial
+# (`fastboot getvar serialno` or `getprop ro.serialno`). The UI packager puts it
+# into the checksummed bundle; install-ui.sh refuses a device that does not match.
+BOOKOS_DEVICE_SERIAL=<DEVICE_SERIAL>

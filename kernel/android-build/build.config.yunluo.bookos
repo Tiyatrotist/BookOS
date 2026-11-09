@@ -1,0 +1,29 @@
+KERNEL_DIR=../upstream/kernel_xiaomi-yunluo
+. ${ROOT_DIR}/../upstream/kernel_xiaomi-yunluo/build.config.yunluo
+
+# BookOS host build override:
+# Keep LLVM enabled: HAS_LTO_CLANG explicitly requires LLVM=1.
+# For this legacy Android build.sh, pass HOSTCC=gcc HOSTCXX=g++ as make
+# command-line arguments; its LLVM branch overwrites the shell variables.
+# scripts/build-kernel.sh provides a build-only entry point with those overrides.
+LLVM=1
+LLVM_IAS=1
+CROSS_COMPILE=aarch64-linux-gnu-
+CROSS_COMPILE_COMPAT=arm-linux-gnueabi-
+unset HERMETIC_TOOLCHAIN
+
+CC=clang
+LD=ld.lld
+AR=llvm-ar
+NM=llvm-nm
+OBJCOPY=llvm-objcopy
+OBJDUMP=llvm-objdump
+READELF=llvm-readelf
+OBJSIZE=llvm-size
+STRIP=llvm-strip
+
+HOSTCC=gcc
+HOSTCXX=g++
+HOSTCFLAGS=
+HOSTCXXFLAGS=
+HOSTLDFLAGS=

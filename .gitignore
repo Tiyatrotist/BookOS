@@ -40,3 +40,18 @@ Thumbs.db
 *.secret
 *.token
 credentials.json
+# Per-unit identifiers (device serial); copy config/device.local.conf.example
+/config/device.local.conf
+/.bookos-work/
+# Unpacked UI bundles carry device-serial; keep them out of the repo.
+yunluo-ui/
+device-serial
+
+# Local firmware, fetched kernel/toolchains and generated debug output.
+# Keep only the small BookOS integration profile under android-build.
+/stock/
+/kernel/upstream/
+/kernel/android-build/*
+!/kernel/android-build/build.config.yunluo.bookos
+/work/
+*.tgz
