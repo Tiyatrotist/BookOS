@@ -1,0 +1,12 @@
+#!/bin/sh
+# Root wrapper (sudoers: no arguments allowed): restore the panel backlight
+# after a modeset. The Android helper is fed on stdin from the root-owned copy
+# in the Debian rootfs, so no path is resolved through /data, which the
+# desktop uid can rename while it is Android's system uid.
+set -eu
+PATH=/usr/sbin:/usr/bin:/sbin:/bin
+CHROOT=/usr/sbin/chroot
+HELPER=/usr/local/libexec/bookos/android/bookos-backlight.sh
+[ "$#" -eq 0 ] || { echo "usage: bookos-panel-restore (no arguments)" >&2; exit 64; }
+[ "$(id -u)" = 0 ] || { echo "bookos-panel-restore must run as root" >&2; exit 77; }
+exec "$CHROOT" /proc/1/root /system/bin/sh -s -- restore < "$HELPER"

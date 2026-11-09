@@ -2,7 +2,35 @@
 # Run as root inside the BookOS Debian chroot, with an unpacked device/yunluo
 # directory as argument. Never mounts or writes a boot partition.
 set -eu
-SOURCE=$(CDPATH= cd -- "$1" && pwd)
+SOURCE=$(CDPATH= cd -- "$1" && pwd -P)
+# Everything below runs as root from $SOURCE, so the desktop user must not be
+# able to swap files under it: every path component must be root-owned and not
+# group/other-writable (stage in e.g. /root/bookos-stage, never ~bookos or /tmp).
+DIR=$SOURCE
+while :; do
+    case "$(stat -c '%u %A' "$DIR")" in
+        "0 "?????w????|"0 "????????w?) OK=no ;;
+        "0 "*) OK=yes ;;
+        *) OK=no ;;
+    esac
+    [ "$OK" = yes ] || { echo "refusing: $DIR must be root-owned and not group/other-writable" >&2; exit 78; }
+    [ "$DIR" = / ] && break
+    DIR=$(dirname "$DIR")
+done
+# ...and so must everything inside the bundle (extract it as root, e.g.
+# tar -C /root/bookos-stage -xzf bundle.tar.gz).
+if [ -n "$(find "$SOURCE" \( ! -user 0 -o -perm /022 -o -type l \) -print 2>/dev/null | head -n 1)" ]; then
+    echo "refusing: bundle entries must be root-owned, not group/other-writable, and contain no symlinks" >&2
+    exit 78
+fi
+# Root writes below go through /mnt/android-data, which the desktop uid (=
+# Android system, owner of /data) could redirect by renaming /data/local.
+# Require the expected real directories before writing anything there.
+[ ! -L /mnt/android-data/local ] && [ "$(stat -c '%u' /mnt/android-data/local)" = 0 ] && \
+[ ! -L /mnt/android-data/local/tmp ] && [ "$(stat -c '%u' /mnt/android-data/local/tmp)" = 2000 ] || {
+    echo "refusing: /mnt/android-data/local or local/tmp is not the expected root/shell-owned directory" >&2
+    exit 78
+}
 grep -q 'bookos.runtime=1' /proc/cmdline
 [ "$(chroot /proc/1/root /system/bin/getprop ro.product.vendor.device)" = yunluo ]
 [ "$(chroot /proc/1/root /system/bin/getprop ro.boot.slot_suffix)" = _a ]
@@ -73,6 +101,24 @@ install -m 0755 "$SOURCE/lib/bookos-audio-bridge" \
     /mnt/android-data/local/tmp/bookos-audio-bridge
 install -m 0755 "$SOURCE/lib/bookos-mtk-pq-bypass" \
     /usr/local/sbin/bookos-mtk-pq-bypass
+# Root wrappers for the desktop's three sudo actions, the root-owned Android
+# helper copies they feed on stdin, and the hardening tools. This never changes
+# sudoers or sshd policy: only bookos-harden-sudo and bookos-harden-ssh do.
+install -d -o root -g root -m 0755 /usr/local/libexec/bookos \
+    /usr/local/libexec/bookos/android /usr/local/share/bookos/hardening
+install -o root -g root -m 0755 "$SOURCE/libexec/bookos-panel-restore" \
+    "$SOURCE/libexec/bookos-power-helper" /usr/local/libexec/bookos/
+install -o root -g root -m 0755 "$SOURCE/bookos-backlight.sh" \
+    "$SOURCE/bookos-power.sh" /usr/local/libexec/bookos/android/
+install -o root -g root -m 0755 "$SOURCE/hardening/bookos-harden-sudo" \
+    "$SOURCE/hardening/bookos-harden-ssh" "$SOURCE/hardening/bookos-add-admin" \
+    /usr/local/sbin/
+install -o root -g root -m 0644 "$SOURCE/rootfs-overlay/etc/sudoers.d/bookos" \
+    /usr/local/share/bookos/hardening/sudoers-bookos
+install -o root -g root -m 0644 "$SOURCE/rootfs-overlay/etc/sudoers.d/bookosadm" \
+    /usr/local/share/bookos/hardening/sudoers-bookosadm
+install -o root -g root -m 0644 "$SOURCE/rootfs-overlay/etc/ssh/sshd_config.d/10-bookos.conf" \
+    /usr/local/share/bookos/hardening/sshd-10-bookos.conf
 # bookos-gui.sh refuses to start without the touch bridge. Provide it on fresh
 # rootfs images, but never replace a binary already validated on this unit.
 TOUCH_BRIDGE=/usr/local/sbin/bookos-touch-bridge

@@ -1,0 +1,7 @@
+# BookOS desktop user: exactly the three root actions the UI needs, nothing
+# else. Installed only by bookos-harden-sudo. The file name must not contain a
+# dot: sudo's @includedir silently skips such files.
+Cmnd_Alias BOOKOS_UI = /usr/local/libexec/bookos/bookos-panel-restore "", \
+                       /usr/local/libexec/bookos/bookos-power-helper, \
+                       /usr/local/sbin/bookos-mtk-pq-bypass neutral
+bookos ALL=(root) NOPASSWD: BOOKOS_UI

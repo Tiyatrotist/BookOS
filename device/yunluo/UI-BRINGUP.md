@@ -175,9 +175,14 @@ The audio bridge needs Android NDK r26d (Linux, or the Windows NDK through WSL)
 and the device's tinyalsa, configured in `config/device.local.conf` (see
 `scripts/build-yunluo-audio-bridge.sh`). The PQ tool, KWin shim and audio bridge
 rebuild byte-identical to the RC33 artefacts; the touch bridge is deterministic.
-Verify the adjacent SHA-256 file after transferring it, then unpack into the
-device staging area and run `install-ui.sh <source-directory>` as root **inside
-the Debian chroot**. The installer also verifies the bundle's file manifest.
+Verify the adjacent SHA-256 file after transferring it (compare with the value
+printed on the PC, not with a file next to the bundle). Then, as root **inside
+the Debian chroot**, unpack into a root-only staging directory and run the
+installer from there:
+`install -d -m 0700 /root/bookos-stage && tar -C /root/bookos-stage -xzf <bundle>`
+then `/root/bookos-stage/yunluo-ui/install-ui.sh /root/bookos-stage/yunluo-ui`.
+The installer refuses a staging path or bundle entries that are not root-owned,
+or that are group- or other-writable. The installer also verifies the bundle's file manifest.
 It checks the serial carried in the bundle's `device-serial` file (from
 `config/device.local.conf`), product yunluo,
 unlocked state, slot A, and BookOS runtime before making changes.

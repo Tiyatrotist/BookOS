@@ -1,0 +1,108 @@
+#!/bin/sh
+# Make BookOS SSH key-only through /etc/ssh/sshd_config.d/10-bookos.conf.
+#   bookos-harden-ssh check                  validate with the exact boot flags,
+#                                            then run a test sshd on 2223 for 5 min
+#   bookos-harden-ssh apply --confirm-key-tested
+#   bookos-harden-ssh --rollback             return to the pre-hardening state
+set -eu
+PATH=/usr/sbin:/usr/bin:/sbin:/bin
+SHARE=/usr/local/share/bookos/hardening
+BASE=/var/backups/bookos-hardening
+ORIG=$BASE/ssh-original              # write-once: the state before the FIRST apply
+DROPIN=/etc/ssh/sshd_config.d/10-bookos.conf
+START=/mnt/android-data/local/tmp/bookos-start.sh
+# Must match the sshd command line in bookos-start.sh (no auth -o flags there).
+BOOT_FLAGS="-p 2222 -o PidFile=/run/sshd-bookos.pid -o PermitRootLogin=no"
+fail() { echo "bookos-harden-ssh: $*" >&2; exit 1; }
+[ "$(id -u)" = 0 ] || fail "must run as root"
+
+# The deployed boot script must not pass auth options: command-line -o values
+# override the drop-in, which would make 'apply' report success while
+# passwords still work after the reboot.
+check_boot_script() {
+    [ -f "$START" ] || fail "cannot read $START"
+    if grep -Eq -- '-o +(PasswordAuthentication|KbdInteractiveAuthentication|AuthenticationMethods|PubkeyAuthentication)' "$START"; then
+        fail "deployed bookos-start.sh still passes auth -o flags; run install-ui.sh with the current bundle first"
+    fi
+}
+
+# Effective settings must be key-only for config file $1 with the boot flags.
+assert_key_only() {
+    # shellcheck disable=SC2086
+    /usr/sbin/sshd -t -f "$1" $BOOT_FLAGS || fail "sshd -t failed"
+    # shellcheck disable=SC2086
+    EFFECTIVE=$(/usr/sbin/sshd -T -f "$1" $BOOT_FLAGS)
+    for WANT in "passwordauthentication no" "kbdinteractiveauthentication no" \
+                "permitrootlogin no" "pubkeyauthentication yes" "authenticationmethods publickey"; do
+        printf '%s\n' "$EFFECTIVE" | grep -qx "$WANT" || fail "effective setting missing: $WANT"
+    done
+}
+
+# A copy of the live config whose Include points at a temp dir holding the
+# existing drop-ins plus the new one, so validation never touches /etc.
+# Creates $T (caller removes it).
+stage_config() {
+    T=$(mktemp -d)
+    mkdir "$T/d"
+    for F in /etc/ssh/sshd_config.d/*.conf; do
+        if [ -e "$F" ] && [ "$F" != "$DROPIN" ]; then cp "$F" "$T/d/"; fi
+    done
+    cp "$SHARE/sshd-10-bookos.conf" "$T/d/10-bookos.conf"
+    sed "s#^Include /etc/ssh/sshd_config.d/\*\.conf#Include $T/d/*.conf#" /etc/ssh/sshd_config >"$T/sshd_config"
+    grep -q "^Include $T/d/" "$T/sshd_config" || fail "unexpected Include line in /etc/ssh/sshd_config"
+}
+
+have_key() {
+    for H in $(getent passwd bookos bookosadm | cut -d: -f6); do
+        [ -s "$H/.ssh/authorized_keys" ] && return 0
+    done
+    return 1
+}
+
+need_share() { [ -f "$SHARE/sshd-10-bookos.conf" ] || fail "missing $SHARE/sshd-10-bookos.conf (run install-ui.sh first)"; }
+
+case "${1:-}" in
+    check)
+        need_share
+        have_key || fail "no authorized_keys for bookos or bookosadm; install a key first"
+        check_boot_script
+        stage_config; trap 'rm -rf "$T"' EXIT
+        assert_key_only "$T/sshd_config"
+        echo "Policy OK. Test sshd on port 2223 for 5 minutes (key logins only)."
+        echo "From the PC:  adb forward tcp:2223 tcp:2223"
+        echo "              ssh -i <key> -o IdentitiesOnly=yes -p 2223 <user>@127.0.0.1 true"
+        timeout 300 /usr/sbin/sshd -D -e -f "$T/sshd_config" -p 2223 \
+            -o PidFile="$T/test.pid" -o PermitRootLogin=no || true
+        echo "Test sshd stopped." ;;
+    apply)
+        [ "${2:-}" = --confirm-key-tested ] || fail "run 'check' first, log in with the key on 2223, then: apply --confirm-key-tested"
+        need_share
+        have_key || fail "no authorized_keys for bookos or bookosadm"
+        check_boot_script
+        if [ -f "$DROPIN" ] && cmp -s "$DROPIN" "$SHARE/sshd-10-bookos.conf"; then
+            echo "Key-only drop-in already installed; nothing to change."; exit 0
+        fi
+        stage_config; trap 'rm -rf "$T"' EXIT
+        assert_key_only "$T/sshd_config"
+        install -d -o root -g root -m 0700 "$BASE"
+        if [ ! -d "$ORIG" ]; then
+            install -d -o root -g root -m 0700 "$ORIG"
+            if [ -f "$DROPIN" ]; then cp -p "$DROPIN" "$ORIG/10-bookos.conf"; else : > "$ORIG/absent"; fi
+        fi
+        install -o root -g root -m 0644 "$SHARE/sshd-10-bookos.conf" "$DROPIN.new"
+        mv -f "$DROPIN.new" "$DROPIN"
+        if ! ( assert_key_only /etc/ssh/sshd_config ); then
+            "$0" --rollback || true
+            fail "live config not key-only after install; pre-hardening state restored"
+        fi
+        echo "Key-only policy installed (pre-hardening record $ORIG). It takes effect when"
+        echo "sshd restarts: reboot, then confirm a key login works and a password login is refused." ;;
+    --rollback)
+        if [ -f "$ORIG/10-bookos.conf" ]; then cp -p "$ORIG/10-bookos.conf" "$DROPIN"
+        elif [ -f "$ORIG/absent" ]; then rm -f "$DROPIN"
+        else fail "no pre-hardening record in $ORIG; nothing changed"
+        fi
+        /usr/sbin/sshd -t || fail "sshd -t failed after rollback"
+        echo "Rolled back the SSH drop-in; reboot (or restart sshd) to apply." ;;
+    *) fail "usage: bookos-harden-ssh check | apply --confirm-key-tested | --rollback" ;;
+esac

@@ -18,7 +18,8 @@ if [ "$ACTION" = check ]; then
     echo 'BookOS power identity and current boot gate passed'
     exit 0
 fi
-echo "$(date -Iseconds) user-confirmed action=$ACTION boot=$EXPECTED_BOOT slot=_a" >>/data/local/tmp/bookos-power-actions.log
+# The action is logged by the Debian wrapper (/var/log/bookos-power-actions.log):
+# appending here as root through /data would follow a path the desktop uid owns.
 # Android init remains PID 1 and owns the real mounts and shutdown lifecycle.
 # Use its normal reboot interface; never syscall/force reboot or a chroot
 # systemctl command that assumes Debian systemd is PID 1.

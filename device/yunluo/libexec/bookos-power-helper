@@ -1,0 +1,24 @@
+#!/bin/sh
+# Root wrapper for the power dialog: ACTION BOOT_ID, both validated here before
+# the Android helper sees them. The helper is fed on stdin from the root-owned
+# copy in the Debian rootfs (no path lookup through /data).
+set -eu
+PATH=/usr/sbin:/usr/bin:/sbin:/bin
+CHROOT=/usr/sbin/chroot
+HELPER=/usr/local/libexec/bookos/android/bookos-power.sh
+usage() { echo "usage: bookos-power-helper check|reboot|poweroff BOOT_ID" >&2; exit 64; }
+[ "$#" -eq 2 ] || usage
+case "$1" in check|reboot|poweroff) ;; *) usage ;; esac
+# Whole-string glob match (grep -x would accept a valid first line followed by
+# an embedded newline and more text).
+H='[0-9a-f]'
+case "$2" in
+    $H$H$H$H$H$H$H$H-$H$H$H$H-$H$H$H$H-$H$H$H$H-$H$H$H$H$H$H$H$H$H$H$H$H) ;;
+    *) usage ;;
+esac
+[ "$(id -u)" = 0 ] || { echo "bookos-power-helper must run as root" >&2; exit 77; }
+if [ "$1" != check ]; then
+    LOG=/var/log/bookos-power-actions.log
+    echo "$(date -Iseconds) user-requested action=$1 boot=$2" >>"$LOG" 2>/dev/null || true
+fi
+exec "$CHROOT" /proc/1/root /system/bin/sh -s -- "$1" "$2" < "$HELPER"

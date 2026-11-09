@@ -1,0 +1,5 @@
+# BookOS admin account: never autologged in, reached only over key-only SSH.
+# Explicit user rule (not %sudo), so it does not depend on a re-login after a
+# group change. No cached credentials, and commands run on their own pty.
+Defaults:bookosadm timestamp_timeout=0, use_pty
+bookosadm ALL=(ALL:ALL) ALL

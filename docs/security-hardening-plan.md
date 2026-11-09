@@ -103,6 +103,27 @@ desktop user as able to brick the tablet.
 
 ### Phase 0 — offline, in the repo (no device)
 
+**Status (2026-11-09): implemented and reviewed, not yet on the device.**
+
+| Item | Where |
+|---|---|
+| Hardening scripts | `device/yunluo/hardening/` |
+| UI wrappers | `device/yunluo/libexec/` |
+| Pinned sudoers and admin rule, key-only sshd drop-in | `device/yunluo/rootfs-overlay/etc/` |
+| Rootfs builder | `scripts/build-rootfs-image.sh` |
+| Break-glass generator | `scripts/make-breakglass.sh`, writes to `out/breakglass/` |
+| Tests | `tests/test_hardening.py` |
+
+Behaviour fixed during review:
+- Rollback always returns to a **write-once** pre-hardening record (`sudo-original`, `ssh-original`).
+- `bookos-harden-ssh` refuses while the deployed start script still passes auth flags.
+- The admin uid must be in 4000-4999.
+- `install-ui.sh` refuses untrusted staging paths, bundle entries, and redirected `/data` paths.
+- The power action log moved to `/var/log` in the rootfs.
+
+Still open (phase 4): the Android helpers read the serial file and the GUI
+flag through `/data`.
+
 1. `scripts/build-rootfs-image.sh`, replacing the unreviewed `work/userspace-rc2/build-image.sh`.
    - **Refuse to build** without `BOOKOS_USER_PASSWORD_HASH`, which is created
      on the PC with `mkpasswd -m yescrypt` (interactive) and read from

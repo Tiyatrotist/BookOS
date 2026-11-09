@@ -1,0 +1,78 @@
+#!/bin/sh
+# Replace the desktop user's sudo rule with the three pinned UI commands.
+#   bookos-harden-sudo --confirm-admin-tested   apply
+#   bookos-harden-sudo --rollback               restore the pre-hardening rule
+# Refuses unless the separate admin (bookosadm) can already log in and sudo,
+# because afterwards the desktop user has no general root access at all.
+set -eu
+PATH=/usr/sbin:/usr/bin:/sbin:/bin
+SHARE=/usr/local/share/bookos/hardening
+BASE=/var/backups/bookos-hardening
+ORIG=$BASE/sudo-original            # write-once: the state before the FIRST apply
+RULE=/etc/sudoers.d/bookos
+STAGE=/etc/sudoers.d/.bookos.new
+fail() { echo "bookos-harden-sudo: $*" >&2; exit 1; }
+[ "$(id -u)" = 0 ] || fail "must run as root"
+
+# Restore the pre-hardening state recorded in $ORIG (a rule file, or "absent").
+restore_original() {
+    if [ -f "$ORIG/bookos" ]; then
+        install -o root -g root -m 0440 "$ORIG/bookos" "$STAGE"
+        visudo -cf "$STAGE" >/dev/null || { rm -f "$STAGE"; fail "backup rule invalid"; }
+        mv -f "$STAGE" "$RULE"
+    elif [ -f "$ORIG/absent" ]; then
+        rm -f "$RULE"
+    else
+        fail "no pre-hardening record in $ORIG"
+    fi
+    visudo -c >/dev/null || fail "combined sudoers invalid after restore; fix from the bookosadm root shell"
+}
+
+case "${1:-}" in
+    --rollback)
+        restore_original
+        echo "Restored the pre-hardening desktop sudo state from $ORIG."
+        exit 0 ;;
+    --confirm-admin-tested) ;;
+    *) fail "usage: bookos-harden-sudo --confirm-admin-tested | --rollback" ;;
+esac
+
+# Lock-out guard: a working, password-protected admin must exist first.
+getent passwd bookosadm >/dev/null || fail "bookosadm does not exist (run bookos-add-admin)"
+[ -f /etc/sudoers.d/bookosadm ] || fail "missing /etc/sudoers.d/bookosadm"
+[ "$(passwd -S bookosadm | awk '{print $2}')" = P ] || fail "bookosadm has no usable password (passwd bookosadm)"
+ADMIN_HOME=$(getent passwd bookosadm | cut -d: -f6)
+[ -s "$ADMIN_HOME/.ssh/authorized_keys" ] || fail "bookosadm has no SSH key"
+[ -f "$SHARE/sudoers-bookos" ] || fail "missing $SHARE/sudoers-bookos (run install-ui.sh first)"
+[ -x /usr/local/libexec/bookos/bookos-panel-restore ] && [ -x /usr/local/libexec/bookos/bookos-power-helper ] || \
+    fail "UI wrappers not installed (run install-ui.sh first)"
+
+install -d -o root -g root -m 0700 "$BASE"
+if [ -f "$RULE" ] && cmp -s "$RULE" "$SHARE/sudoers-bookos"; then
+    echo "Desktop sudo rule is already pinned; nothing to change."
+else
+    # Record the original state exactly once, so rollback and break-glass always
+    # return to the pre-hardening rule, however often this script runs.
+    if [ ! -d "$ORIG" ]; then
+        install -d -o root -g root -m 0700 "$ORIG"
+        if [ -f "$RULE" ]; then cp -p "$RULE" "$ORIG/bookos"; else : > "$ORIG/absent"; fi
+    fi
+    install -o root -g root -m 0440 "$SHARE/sudoers-bookos" "$STAGE"
+    visudo -cf "$STAGE" >/dev/null || { rm -f "$STAGE"; fail "new rule invalid; nothing changed"; }
+    mv -f "$STAGE" "$RULE"
+    visudo -c >/dev/null || { restore_original; fail "combined sudoers invalid; pre-hardening state restored"; }
+    [ "$(stat -c '%u %g %a' "$RULE")" = "0 0 440" ] || fail "unexpected owner/mode on $RULE"
+fi
+# Password sudo for the desktop uid protects nothing (its code can capture the
+# password), so it must not stay in group sudo.
+if id -nG bookos | tr ' ' '\n' | grep -qx sudo; then
+    gpasswd -d bookos sudo >/dev/null
+    echo "Removed bookos from group sudo."
+fi
+cat <<EOF
+Desktop sudo is pinned. Pre-hardening record: $ORIG
+Check in a NEW bookos session:
+  sudo -n -l                -> only '(root) NOPASSWD:' with the three commands
+  sudo -k; sudo -n true     -> must fail
+and as bookosadm:  sudo -k; sudo true   -> asks for the password, succeeds
+EOF

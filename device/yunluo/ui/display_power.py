@@ -45,9 +45,8 @@ def main():
                 # DPMS has already completed the wake/modeset. The vendor
                 # panel reset the physical light, but retains the LED request.
                 result = subprocess.run([
-                    'sudo', '-n', '/usr/sbin/chroot', '/proc/1/root',
-                    '/system/bin/sh', '/data/local/tmp/bookos-backlight.sh',
-                    'restore'], timeout=10, text=True, capture_output=True)
+                    'sudo', '-n', '/usr/local/libexec/bookos/bookos-panel-restore'],
+                    timeout=10, text=True, capture_output=True)
                 print(f'DPMS wake: panel restore exit={result.returncode}', flush=True)
                 if result.returncode:
                     print(result.stdout + result.stderr, flush=True)

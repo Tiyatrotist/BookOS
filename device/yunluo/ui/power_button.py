@@ -14,7 +14,7 @@ from PyQt6.QtCore import QSocketNotifier, QTimer
 from PyQt6.QtWidgets import QApplication, QDialog, QLabel, QMessageBox, QPushButton, QVBoxLayout
 
 BOOT=Path('/proc/sys/kernel/random/boot_id').read_text().strip()
-HELPER=['sudo','-n','/usr/sbin/chroot','/proc/1/root','/system/bin/sh','/data/local/tmp/bookos-power.sh']
+HELPER=['sudo','-n','/usr/local/libexec/bookos/bookos-power-helper']
 
 def unlocked_session():
     try:

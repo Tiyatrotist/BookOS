@@ -94,8 +94,7 @@ def apply(mode):
     # invalidates the complete logical output and repaints both buffers.
     run("/usr/local/lib/bookos/force-full-repaint.py")
     # The vendor panel callback can reset the physical light during a modeset.
-    run("sudo", "-n", "/usr/sbin/chroot", "/proc/1/root", "/system/bin/sh",
-        "/data/local/tmp/bookos-backlight.sh", "restore")
+    run("sudo", "-n", "/usr/local/libexec/bookos/bookos-panel-restore")
     return {"mode": mode, "resolution": size, "rotation": rotation}
 
 

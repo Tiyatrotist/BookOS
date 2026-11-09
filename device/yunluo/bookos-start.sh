@@ -86,16 +86,21 @@ if [ -x "$ROOTFS_MOUNT/usr/local/sbin/bookos-start-bluetooth" ]; then
 fi
 
 # The image is built offline, so generate per-device host keys on first start.
-chroot "$ROOTFS_MOUNT" /usr/bin/ssh-keygen -A || exit 29
+# SSH problems must not keep the GUI and network from starting; log and go on.
+SSH_STATUS=started
+chroot "$ROOTFS_MOUNT" /usr/bin/ssh-keygen -A || SSH_STATUS=hostkey-failed
 
-if [ ! -s "$ROOTFS_MOUNT/run/sshd-bookos.pid" ] || \
-   ! kill -0 "$(cat "$ROOTFS_MOUNT/run/sshd-bookos.pid" 2>/dev/null)" 2>/dev/null; then
+# Authentication policy lives only in the rootfs (/etc/ssh/sshd_config.d/
+# 10-bookos.conf, managed by bookos-harden-ssh). No -o flag here may set it:
+# command-line values would override that file on every boot.
+if [ "$SSH_STATUS" = started ] && { [ ! -s "$ROOTFS_MOUNT/run/sshd-bookos.pid" ] || \
+   ! kill -0 "$(cat "$ROOTFS_MOUNT/run/sshd-bookos.pid" 2>/dev/null)" 2>/dev/null; }; then
     chroot "$ROOTFS_MOUNT" /usr/sbin/sshd \
         -p 2222 \
         -o PidFile=/run/sshd-bookos.pid \
-        -o PermitRootLogin=no \
-        -o PasswordAuthentication=yes || exit 30
+        -o PermitRootLogin=no || SSH_STATUS=sshd-failed
 fi
+[ "$SSH_STATUS" = started ] || echo "BookOS SSH unavailable ($SSH_STATUS); continuing without it"
 
 {
     echo "status=ready"
@@ -104,6 +109,7 @@ fi
     echo "boot_id=$(cat /proc/sys/kernel/random/boot_id)"
     echo "rootfs_image=$ROOTFS_IMAGE"
     echo "ssh_port=2222"
+    echo "ssh=$SSH_STATUS"
     if [ -f /data/local/tmp/bookos-enable-gui ]; then
         echo "gui=enabled"
     else

@@ -68,8 +68,7 @@ def apply(mode):
     # The vendor panel unprepare callback turns the hardware light off during
     # modesets without clearing the LED class request. Reapply only that request
     # after X has completed rotation, using the device/slot-guarded helper.
-    run('sudo', '-n', '/usr/sbin/chroot', '/proc/1/root', '/system/bin/sh',
-        '/data/local/tmp/bookos-backlight.sh', 'restore')
+    run('sudo', '-n', '/usr/local/libexec/bookos/bookos-panel-restore')
     return {'mode': mode, 'resolution': size, 'touch_matrix': actual}
 
 

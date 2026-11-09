@@ -1,0 +1,78 @@
+#!/bin/sh
+# Create the separate BookOS admin account "bookosadm": key-only SSH, password
+# sudo, never autologged in. Run as root inside the BookOS chroot:
+#   bookos-add-admin --uid N --key /root/bookos-stage/bookosadm.pub
+# N must be in 4000-4999 and unused by Debian AND by Android (no file under
+# /data, /dev or /sys, no process); the desktop user's uid 1000 shows why.
+set -eu
+PATH=/usr/sbin:/usr/bin:/sbin:/bin
+SHARE=/usr/local/share/bookos/hardening
+ADMIN=bookosadm
+fail() { echo "bookos-add-admin: $*" >&2; exit 1; }
+
+UID_N= KEY=
+while [ "$#" -gt 0 ]; do
+    case "$1" in
+        --uid) [ "$#" -ge 2 ] || fail "--uid needs a value"; UID_N=$2; shift 2 ;;
+        --key) [ "$#" -ge 2 ] || fail "--key needs a value"; KEY=$2; shift 2 ;;
+        *) fail "usage: bookos-add-admin --uid N --key PUBKEY_FILE" ;;
+    esac
+done
+[ "$(id -u)" = 0 ] || fail "must run as root"
+case "$UID_N" in ''|*[!0-9]*) fail "--uid must be a number" ;; esac
+# Debian and Android share one uid space here. Android assigns 0-3999 (system
+# services, capability groups such as 3009 readproc), 5000-9999 (OEM, vendor)
+# and 10000+ (apps); 4000-4999 is left unassigned.
+[ "$UID_N" -ge 4000 ] && [ "$UID_N" -le 4999 ] || fail "--uid must be in 4000-4999 (unassigned by Android)"
+[ -f "$KEY" ] || fail "public key file not found: $KEY"
+# Only public keys: ssh-keygen -l also accepts a PRIVATE key, which must never
+# be copied onto the tablet.
+grep -q 'PRIVATE KEY' "$KEY" && fail "$KEY is a private key; pass the .pub file"
+grep -Ev '^[[:space:]]*(#|$)' "$KEY" | grep -Evq '^(ssh-|ecdsa-|sk-)[A-Za-z0-9@.-]+ [A-Za-z0-9+/=]+( .*)?$' && \
+    fail "$KEY contains lines that are not public keys"
+ssh-keygen -l -f "$KEY" >/dev/null 2>&1 || fail "not a valid public key: $KEY"
+[ -f "$SHARE/sudoers-bookosadm" ] || fail "missing $SHARE/sudoers-bookosadm (run install-ui.sh first)"
+if getent passwd "$ADMIN" >/dev/null; then fail "$ADMIN already exists"; fi
+if getent passwd "$UID_N" >/dev/null || getent group "$UID_N" >/dev/null; then
+    fail "uid/gid $UID_N is already used in Debian"
+fi
+echo "Checking that nothing on the Android side uses $UID_N (may take a while)..."
+if find /mnt/android-data /dev /sys -xdev \( -uid "$UID_N" -o -gid "$UID_N" \) -print 2>/dev/null | head -n 1 | grep -q .; then
+    fail "uid/gid $UID_N owns files under /mnt/android-data, /dev or /sys; pick another"
+fi
+if awk '/^(Uid|Gid):/ {print $2; print $3}' /proc/[0-9]*/status 2>/dev/null | grep -qx "$UID_N"; then
+    fail "a running process uses uid/gid $UID_N; pick another"
+fi
+
+# From here on, undo a half-created account so the script can simply be re-run.
+CREATED=no
+cleanup() {
+    [ "$CREATED" = done ] && return 0
+    rm -f /etc/sudoers.d/.bookosadm.new
+    if [ "$CREATED" = yes ]; then
+        rm -f /etc/sudoers.d/bookosadm
+        userdel --remove "$ADMIN" 2>/dev/null || true
+        echo "bookos-add-admin: failed; the partial $ADMIN account was removed" >&2
+    fi
+}
+trap cleanup EXIT
+useradd --uid "$UID_N" --user-group --create-home --shell /bin/bash \
+    --comment "BookOS admin" "$ADMIN"
+CREATED=yes
+HOME_DIR=$(getent passwd "$ADMIN" | cut -d: -f6)
+install -d -o "$ADMIN" -g "$ADMIN" -m 0700 "$HOME_DIR/.ssh"
+install -o "$ADMIN" -g "$ADMIN" -m 0600 "$KEY" "$HOME_DIR/.ssh/authorized_keys"
+
+# Stage under a dotted name (ignored by @includedir), validate, then rename.
+install -o root -g root -m 0440 "$SHARE/sudoers-bookosadm" /etc/sudoers.d/.bookosadm.new
+visudo -cf /etc/sudoers.d/.bookosadm.new >/dev/null || fail "sudoers fragment invalid"
+mv -f /etc/sudoers.d/.bookosadm.new /etc/sudoers.d/bookosadm
+visudo -c >/dev/null || fail "combined sudoers invalid"
+CREATED=done
+
+cat <<EOF
+Created $ADMIN (uid $UID_N) with key-only SSH and password sudo.
+Next, as root, set its password (it guards sudo):  passwd $ADMIN
+Then from the PC, in a NEW session, prove it works:
+  ssh -i <key> -o IdentitiesOnly=yes -p 2222 $ADMIN@<tablet>   then:  sudo -k; sudo true
+EOF
