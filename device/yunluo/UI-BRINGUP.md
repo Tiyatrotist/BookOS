@@ -268,7 +268,7 @@ built-in KWin touch-points effect is enabled so taps have visible feedback.
 The live Plasma Wayland session passed these software checks:
 
 - KWin acquired card0 and event4 through the broker.
-- DSI-1 runs at 1200x2000@90 with logical geometry 1600x960 at scale 1.25,
+- DSI-1 runs at 1200x2000@90 with logical geometry 1600x960 at scale 1.25 (1.5 is planned, see docs/mobile-ux-plan.md A6),
   rotation right.
 - A six-second 2000x1200 full-surface raster workload processed 191.24 paint
   events/s; this is an application paint throughput check, not panel FPS.

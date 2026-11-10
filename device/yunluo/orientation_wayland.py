@@ -10,6 +10,11 @@ import subprocess
 
 STATE = Path.home() / ".config/bookos"
 OUTPUT = "DSI-1"
+# Logical size = native / SCALE (landscape 1600x960); touch is unaffected.
+# shortcut: kept at 1.25 because kwin-qpainter-output-transform.cpp and the
+# session readiness check hard-code 1600x960/1.25; raise it to 1.5 only
+# together with those (docs/mobile-ux-plan.md A6), validated on the device.
+SCALE = 1.25
 MODES = {
     "portrait": ("normal", "1200x2000", "1"),
     "portrait-inverted": ("inverted", "1200x2000", "4"),
@@ -75,13 +80,13 @@ def apply(mode):
     # Rotation-only updates left KScreen's persistent mode at its 800x600
     # placeholder even while the compositor was actually scanning 1200x2000.
     run("kscreen-doctor", f"output.{OUTPUT}.enable",
-        f"output.{OUTPUT}.mode.1", f"output.{OUTPUT}.scale.1.25",
+        f"output.{OUTPUT}.mode.1", f"output.{OUTPUT}.scale.{SCALE}",
         f"output.{OUTPUT}.position.0,0",
         f"output.{OUTPUT}.rotation.{rotation}")
     state = output_state()
     if (not state["enabled"] or state["geometry"] != size or
             state["rotation"] != expected or state["mode"] != "1" or
-            state["scale"] != 1.25):
+            state["scale"] != SCALE):
         raise RuntimeError(f"Wayland display readback failed: {state}")
     # Keep the vendor COLOR/CCORR/GAMMA/PQ blocks in the neutral relay state
     # selected at session startup. This ioctl is idempotent and does not touch

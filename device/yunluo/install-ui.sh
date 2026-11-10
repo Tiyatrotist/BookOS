@@ -231,7 +231,15 @@ runuser -u bookos -- /usr/bin/kwriteconfig6 --file kdeglobals --group General --
 runuser -u bookos -- /usr/bin/kwriteconfig6 --file kdeglobals --group General --key toolBarFont 'Noto Sans,12,-1,5,50,0,0,0,0,0'
 runuser -u bookos -- /usr/bin/kwriteconfig6 --file kdeglobals --group ToolbarIcons --key Size 32
 runuser -u bookos -- /usr/bin/kwriteconfig6 --file kdeglobals --group WM --key activeFont 'Noto Sans,11,-1,5,50,0,0,0,0,0'
-runuser -u bookos -- /usr/bin/kwriteconfig6 --file breezerc --group Windeco --key ButtonSize 2
+runuser -u bookos -- /usr/bin/kwriteconfig6 --file breezerc --group Windeco --key ButtonSize 4
+# Touch UX (title-bar buttons, maximized placement, tablet mode, panel helper).
+# Runs after the keys above so both agree; has its own user-config backup.
+if install -m 0755 "$SOURCE/bookos-tablet-ux.sh" /usr/local/lib/bookos/bookos-tablet-ux.sh; then
+    runuser -u bookos -- /bin/sh /usr/local/lib/bookos/bookos-tablet-ux.sh || \
+        echo "warning: bookos-tablet-ux.sh failed; continuing" >&2
+else
+    echo "warning: bookos-tablet-ux.sh missing from the bundle; touch settings skipped" >&2
+fi
 # The initial rootfs import lost this package-owned group. Restore only the
 # exact Debian statoverride already recorded by dbus.postinst; do not grant
 # world execute or relax the D-Bus activation policy.

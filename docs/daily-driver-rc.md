@@ -9,7 +9,7 @@ A. Slot B remains the untouched stock recovery anchor.
 - Kernel: `5.10.243-android12-9-gd92da041e3ad-dirty`
 - Rootfs: Debian 13 ARM64, 8 GiB ext4 application image
 - Desktop: Plasma 6 Wayland with the QPainter output transform
-- Native panel: 1200x2000; default logical landscape: 1600x960 at 1.25 scale
+- Native panel: 1200x2000; default logical landscape: 1600x960 at 1.25 scale (1.5 is planned, see docs/mobile-ux-plan.md A6)
 - Input: BookOS touchscreen bridge plus automatic sensor rotation
 - On-screen input: Maliit Wayland keyboard, Turkish tablet layout with English
   available from its language selector and a persistent touch-sized hide button

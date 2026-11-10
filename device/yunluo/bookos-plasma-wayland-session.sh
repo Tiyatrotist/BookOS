@@ -108,6 +108,11 @@ while [ "$count" -lt 30 ]; do
 done
 
 test -s "$READY"
+# Panel size needs the live shell; wait for plasmashell, never block the session.
+if [ -f /usr/local/lib/bookos/bookos-tablet-ux.sh ]; then
+    ( /bin/sh /usr/local/lib/bookos/bookos-tablet-ux.sh --session \
+        >>/tmp/bookos-tablet-ux.log 2>&1 || true ) &
+fi
 # The virtual yunluo speaker sink has no hardware volume control or persistent
 # ALSA mixer state. The FIFO sink accepts software volume while active, so
 # prime it with one second of silence before applying the conservative level.
