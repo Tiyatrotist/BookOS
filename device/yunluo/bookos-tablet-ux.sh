@@ -46,17 +46,20 @@ begin_backup() {
     BK=$ROOT/$(date -u +%Y%m%dT%H%M%SZ)-$$
     mkdir -p "$BK"
     : > "$BK/manifest"
-    for f in kwinrc breezerc dolphinrc konsolerc plasmanotifyrc; do
+    for f in kwinrc breezerc dolphinrc konsolerc plasmanotifyrc powerdevilrc; do
         add_backup "$CFG/$f" missing-ok
     done
     [ -z "$PROFILE" ] || add_backup "$PROFILE"
 }
 
-set_cfg() { # file group key value
-    cur=$(kreadconfig6 --file "$1" --group "$2" --key "$3" 2>/dev/null || true)
+set_cfg() { # file group key value [subgroup]
+    sub=${5:+--group $5}
+    # shellcheck disable=SC2086
+    cur=$(kreadconfig6 --file "$1" --group "$2" $sub --key "$3" 2>/dev/null || true)
     if [ "$cur" = "$4" ]; then return 0; fi
     begin_backup
-    kwriteconfig6 --file "$1" --group "$2" --key "$3" "$4"
+    # shellcheck disable=SC2086
+    kwriteconfig6 --file "$1" --group "$2" $sub --key "$3" "$4"
     CHANGED=1
 }
 
@@ -86,6 +89,11 @@ offline() {
     set_cfg dolphinrc CompactMode IconSize 48
     # B11: notifications stay up long enough to hit with a finger.
     set_cfg plasmanotifyrc Notifications PopupTimeout 10000
+    # B5: power_button.py owns the key; PowerDevil's action (0 = do nothing)
+    # would toggle/lock the screen a second time. Unverified on Plasma 6.3.
+    for p in AC Battery LowBattery; do
+        set_cfg powerdevilrc "$p" PowerButtonAction 0 SuspendAndShutdown
+    done
     # B9 (font only): never create a profile, only resize an existing one.
     if [ -n "$PROFILE" ]; then
         font=$(kreadconfig6 --file "$PROFILE" --group Appearance --key Font 2>/dev/null || true)

@@ -107,3 +107,19 @@ and treat Esc/Tab/Ctrl/Alt as needing either a plugin patch or an alternative.
 Real key sizes at scale 1.25, whether `GRID_UNIT_PX` changes `Device.gu`, whether the
 hide button is hit-testable outside the canvas on KWin (the stock ribbon relies on the
 same behaviour), text-injected Tab/Esc in Konsole, and theme appearance.
+
+## 7. Implemented (plan A2, steps 2-3)
+
+- `device/yunluo/maliit/tablet.json`: stock tablet.json with only `keyboardHeightLandscape` 0.40,
+  `keyboardHeightPortrait` 0.33 and `fontSize` 3 (+20%) changed.
+- `device/yunluo/maliit/Keyboard_tr.qml`: stock tr layout plus one top row of arrow/Home/End keys
+  (`CharKey` with `action` left/right/up/down/home/end). Esc/Tab/Ctrl/Alt are not included (see section 4).
+- `install-ui.sh` backs up and installs both (only if the target exists), like Keyboard.qml.
+- `tests/test_keyboard_overrides.py` checks the diffs against the stock deb.
+- Not verified on the device: key sizes, whether the empty `valueToSubmit` plus action reaches Konsole
+  as cursor keys, label glyph rendering of the arrows, and that the extra row fits within 0.40 height.
+
+Known limits of this first version (review, 2026-11-10):
+- Only `Keyboard_tr.qml` has the navigation row; tr email/URL layouts and en do not.
+- The 0.40 height applies to every layout, so 4-row layouts get taller keys than the 5-row tr layout.
+- Whether `up` and `end` reach Konsole as cursor keys must be checked on the device.

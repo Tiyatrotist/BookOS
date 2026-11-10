@@ -89,6 +89,18 @@ if [ -f "$MALIIT_KEYBOARD_QML" ]; then
     cp -p "$MALIIT_KEYBOARD_QML" "$BACKUP/maliit/Keyboard.qml"
     install -m 0644 "$SOURCE/maliit/Keyboard.qml" "$MALIIT_KEYBOARD_QML"
 fi
+MALIIT_TABLET_JSON=/usr/share/maliit/keyboard2/devices/tablet.json
+if [ -f "$MALIIT_TABLET_JSON" ]; then
+    mkdir -p "$BACKUP/maliit"
+    cp -p "$MALIIT_TABLET_JSON" "$BACKUP/maliit/tablet.json"
+    install -m 0644 "$SOURCE/maliit/tablet.json" "$MALIIT_TABLET_JSON"
+fi
+MALIIT_KEYBOARD_TR_QML=/usr/lib/aarch64-linux-gnu/maliit/keyboard2/languages/tr/Keyboard_tr.qml
+if [ -f "$MALIIT_KEYBOARD_TR_QML" ]; then
+    mkdir -p "$BACKUP/maliit"
+    cp -p "$MALIIT_KEYBOARD_TR_QML" "$BACKUP/maliit/Keyboard_tr.qml"
+    install -m 0644 "$SOURCE/maliit/Keyboard_tr.qml" "$MALIIT_KEYBOARD_TR_QML"
+fi
 if [ -d /usr/local/lib/bookos ]; then
     cp -a /usr/local/lib/bookos "$BACKUP/ui"
 fi
@@ -96,7 +108,7 @@ if [ -d /home/bookos/.config/lxqt ]; then
     cp -a /home/bookos/.config/lxqt "$BACKUP/lxqt"
 fi
 install -m 0644 "$SOURCE/ui/orientation.py" "$SOURCE/ui/autorotate.py" \
-    "$SOURCE/ui/display_power.py" "$SOURCE/ui/power_button.py" /usr/local/lib/bookos/
+    "$SOURCE/ui/display_power.py" "$SOURCE/ui/power_button.py" "$SOURCE/ui/power_keys.py" /usr/local/lib/bookos/
 install -m 0644 "$SOURCE/orientation_wayland.py" "$SOURCE/autorotate-wayland.py" "$SOURCE/dpms_wayland.py" \
     "$SOURCE/bookos-seat-broker.py" "$SOURCE/bookos-bt-bridge.py" \
     /usr/local/lib/bookos/

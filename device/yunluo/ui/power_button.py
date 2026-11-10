@@ -10,8 +10,12 @@ from pathlib import Path
 import struct
 import subprocess
 import sys
+import threading
 from PyQt6.QtCore import QSocketNotifier, QTimer
 from PyQt6.QtWidgets import QApplication, QDialog, QLabel, QMessageBox, QPushButton, QVBoxLayout
+from power_keys import HOLD_S, PowerKeys
+
+DPMS='/sys/class/drm/card0-DSI-1/dpms'
 
 BOOT=Path('/proc/sys/kernel/random/boot_id').read_text().strip()
 HELPER=['sudo','-n','/usr/local/libexec/bookos/bookos-power-helper']
@@ -21,6 +25,15 @@ def unlocked_session():
         r=subprocess.run(['qdbus6','org.freedesktop.ScreenSaver','/ScreenSaver','org.freedesktop.ScreenSaver.GetActive'],capture_output=True,text=True,timeout=3)
         return r.returncode == 0 and r.stdout.strip() == 'false'
     except subprocess.TimeoutExpired:return False
+
+
+def toggle_screen():
+    # Runs in a thread: kscreen-doctor can be slow. dpms_wayland.py restores the backlight on wake.
+    try:
+        on=Path(DPMS).read_text().strip() == 'On'
+        subprocess.run(['kscreen-doctor','--dpms','off' if on else 'on'],capture_output=True,timeout=5,check=True)
+    except (OSError,subprocess.SubprocessError) as e:
+        print('Screen toggle failed:',e,file=sys.stderr,flush=True)
 
 
 class PowerDialog(QDialog):
@@ -65,9 +78,9 @@ def main():
     fd=os.open('/dev/input/event1',os.O_RDONLY|os.O_NONBLOCK|os.O_CLOEXEC)
     name=bytearray(128);fcntl.ioctl(fd,0x80804506,name,True)
     assert name.rstrip(b'\0') == b'mtk-pmic-keys'
-    held=False
+    keys=PowerKeys()
     dialog=None
-    timer=QTimer();timer.setSingleShot(True);timer.setInterval(1200)
+    timer=QTimer();timer.setSingleShot(True);timer.setInterval(int(HOLD_S*1000))
     def show_menu():
         nonlocal dialog
         if not unlocked_session():
@@ -75,18 +88,20 @@ def main():
         if dialog is not None and dialog.isVisible():return
         dialog=PowerDialog();dialog.show();dialog.raise_();dialog.activateWindow()
         print('Power menu shown; no action performed',flush=True)
-    timer.timeout.connect(show_menu)
+    def on_hold():
+        if keys.fire() == 'menu':show_menu()
+    timer.timeout.connect(on_hold)
     def events(*_):
-        nonlocal held
         try:data=os.read(fd,24*32)
         except BlockingIOError:return
         for offset in range(0,len(data),24):
-            _,_,kind,code,value=struct.unpack_from('llHHi',data,offset)
-            if kind == 0 and code == 3:
-                held=False;timer.stop()
-            if kind != 1 or code != 116:continue
-            if value == 1 and not held:held=True;timer.start()
-            elif value == 0:held=False;timer.stop()
+            sec,usec,kind,code,value=struct.unpack_from('llHHi',data,offset)
+            was_idle=keys.pressed_at is None
+            action=keys.feed(kind,code,value,sec+usec/1e6)
+            if kind == 1 and code == 116 and value == 1 and was_idle:timer.start()
+            else:
+                if keys.pressed_at is None:timer.stop()
+                if action == 'toggle':threading.Thread(target=toggle_screen,daemon=True).start()
     notifier=QSocketNotifier(fd,QSocketNotifier.Type.Read);notifier.activated.connect(events)
     print('Power button listener ready: hold 1.2 seconds; no input grab',flush=True)
     if '--show' in sys.argv:QTimer.singleShot(0,show_menu)
