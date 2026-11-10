@@ -24,6 +24,16 @@ Fix in the repo:
 Deployment note: the fixed scripts must be installed from slot B, or from a
 committed BookOS boot. Otherwise the install itself is rolled back.
 
+**Deployed 2026-11-10 (interim):**
+- The tablet's existing `bookos-gui.sh` received only the commit block,
+  installed from slot B. The repo version cannot be copied on its own: it
+  needs the serial file that only `install-ui.sh` installs.
+- Backup on the device: `/data/local/tmp/bookos-gui.sh.pre-commit-fix`
+  (sha256 `917fa9be…`).
+- First BookOS boot with it, 2026-11-10 16:44: `boot_committed=committed`,
+  log line "BookOS boot committed … slot _a marked successful". Both survived
+  the reboot to slot B, which confirms the commit.
+
 ## Symptom
 
 - After a BookOS boot (slot A), the bootloader reports `slot-successful:a=no`,
