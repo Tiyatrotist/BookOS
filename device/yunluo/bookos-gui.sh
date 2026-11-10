@@ -220,8 +220,25 @@ if ! /system/bin/sh /data/local/tmp/bookos-backlight.sh restore; then
     exit 46
 fi
 
+# The desktop is up and the panel restored, so this boot is healthy: commit it
+# BEFORE announcing ready. vold cp_commitChanges makes the session's /data
+# writes permanent and marks the slot as successful. Without it, Android's
+# userdata checkpoint rolls back everything written while BookOS ran, and slot
+# A uses up a boot retry on every boot. See docs/slot-a-checkpoint.md.
+BOOT_COMMIT=not-needed
+if grep -Eq '^[^ ]+ /data f2fs [^ ]*checkpoint=disable' /proc/mounts; then
+    if COMMIT_OUT=$(/system/bin/timeout 60 /system/bin/vdc checkpoint commitChanges 2>&1); then
+        BOOT_COMMIT=committed
+        echo "BookOS boot committed: /data checkpoint ended, slot $(getprop ro.boot.slot_suffix) marked successful"
+    else
+        BOOT_COMMIT=failed
+        echo "BookOS boot commit FAILED; /data writes of this session will be rolled back: $(echo "$COMMIT_OUT" | tail -n 2 | tr '\n' ' ')"
+    fi
+fi
+
 {
     echo "status=ready"
+    echo "boot_committed=$BOOT_COMMIT"
     echo "display=$DISPLAY_LABEL"
     echo "resolution=$RESOLUTION_LABEL"
     echo "touchscreen=/dev/input/event4"

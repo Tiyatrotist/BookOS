@@ -121,14 +121,31 @@ echo "BookOS Debian userspace ready"
 
 # GUI activation is deliberately separate.  The marker is added only after
 # SSH/chroot validation, so a display failure cannot remove the recovery path.
+GUI_WILL_START=no
 if [ -f /data/local/tmp/bookos-enable-gui ] && \
    [ -x /data/local/tmp/bookos-gui.sh ]; then
+    GUI_WILL_START=yes
     rm -f /data/local/tmp/bookos-gui.ready
     /data/local/tmp/bookos-gui.sh >>"$LOG" 2>&1 &
 fi
 
 if [ -x /data/local/tmp/bookos-network.sh ]; then
     /data/local/tmp/bookos-network.sh >>"$LOG" 2>&1 &
+fi
+
+# When no GUI starts, a healthy boot means userspace plus SSH are up: commit it
+# here (with the GUI, bookos-gui.sh commits once the desktop is ready).
+# Uncommitted, Android's userdata checkpoint rolls back every /data write from
+# this session, and slot A uses up a boot retry. See docs/slot-a-checkpoint.md.
+# shortcut: this no-GUI path has not been run on the device yet (the GUI path
+# has); test it once before relying on it.
+if [ "$GUI_WILL_START" = no ] && [ "$SSH_STATUS" = started ] && \
+   grep -Eq '^[^ ]+ /data f2fs [^ ]*checkpoint=disable' /proc/mounts; then
+    if COMMIT_OUT=$(/system/bin/timeout 60 /system/bin/vdc checkpoint commitChanges 2>&1); then
+        echo "BookOS boot committed: /data checkpoint ended, slot $(getprop ro.boot.slot_suffix) marked successful"
+    else
+        echo "BookOS boot commit FAILED; /data writes of this session will be rolled back: $(echo "$COMMIT_OUT" | tail -n 2 | tr '\n' ' ')"
+    fi
 fi
 
 exit 0

@@ -31,6 +31,14 @@ fi
     echo "refusing: /mnt/android-data/local or local/tmp is not the expected root/shell-owned directory" >&2
     exit 78
 }
+# An uncommitted boot (Android userdata checkpoint still active) rolls back
+# every /data write at the next reboot, including this installation. Refuse
+# instead of reporting a success that vanishes. See docs/slot-a-checkpoint.md.
+if grep -Eq '^[^ ]+ /mnt/android-data f2fs [^ ]*checkpoint=disable' /proc/mounts; then
+    echo "refusing: this boot is not committed (/data checkpoint active), so the install would be rolled back at the next reboot." >&2
+    echo "If the desktop is still starting, wait for boot_committed=committed in /data/local/tmp/bookos-gui.ready. If the deployed scripts predate the commit fix, or the GUI failed, deploy from slot B: see the deployment note in docs/slot-a-checkpoint.md." >&2
+    exit 79
+fi
 grep -q 'bookos.runtime=1' /proc/cmdline
 [ "$(chroot /proc/1/root /system/bin/getprop ro.product.vendor.device)" = yunluo ]
 [ "$(chroot /proc/1/root /system/bin/getprop ro.boot.slot_suffix)" = _a ]

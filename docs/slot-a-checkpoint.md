@@ -1,6 +1,28 @@
 # Slot A boots are never committed (userdata checkpoint)
 
-Status: **diagnosed, design proposed, nothing changed on the device.** 2026-11-09.
+Status: **verified on the device; fix in the repo (not yet deployed).** 2026-11-09.
+
+## Verification on the tablet (2026-11-09, two BookOS boots, back to slot B each time)
+
+| Run | During the BookOS session (slot A) | After rebooting to B |
+|---|---|---|
+| 1, no commit | `/data` mount option `checkpoint=disable:2812670`; `vold.checkpoint_committed` empty; probe file present | Probe file **and** the log lines are **gone**: rollback confirmed |
+| 2, `vdc checkpoint commitChanges` 32 s after the GUI was ready | commit `rc=0`; `committed=1`; `checkpoint=disable` gone from the mount | Probe file and log lines **kept**; bootloader shows **`slot-successful:a=yes`** |
+
+The diagnostic start-script variants were installed and removed from slot B
+(the script is shell-owned). The original script was put back and verified by
+SHA-256. Slot A is now marked successful (the same state as before today's
+`--set-active=a`).
+
+Fix in the repo:
+- `bookos-gui.sh` commits once the desktop is up and the panel is restored, just before it writes `bookos-gui.ready`. The ready file records `boot_committed=committed|failed|not-needed`, so `status=ready` implies the commit already ran.
+- When no GUI starts, `bookos-start.sh` commits once userspace and SSH are up, after launching the background helpers. This path has not been run on the device yet.
+- Both calls use `timeout 60`, and log vdc's output on failure.
+- `install-ui.sh` refuses to run while the boot is uncommitted.
+- The Plasma X11 fallback also commits: a working desktop plus SSH counts as a healthy boot.
+
+Deployment note: the fixed scripts must be installed from slot B, or from a
+committed BookOS boot. Otherwise the install itself is rolled back.
 
 ## Symptom
 

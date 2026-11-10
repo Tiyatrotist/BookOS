@@ -85,6 +85,9 @@ Consequences, to confirm from Android root on the next BookOS boot (`vdc checkpo
 - **Every BookOS boot uses one of slot A's retries.** When they run out, the bootloader marks A unbootable and falls back to B, which may be why the tablet was found on B.
 - Changes that must persist should be made from slot B, or only after a decision on marking A successful.
 
+**Verified on the device** (rollback without a commit; persistence and
+`slot-successful:a=yes` with `vdc checkpoint commitChanges`). The fix is in
+the repo; it is not yet deployed.
 Diagnosis and design: [`docs/slot-a-checkpoint.md`](slot-a-checkpoint.md).
 Summary: `/data` is f2fs with `checkpoint=fs`. vold commits (and marks the slot
 successful) only through `cp_commitChanges`, which nothing calls while BookOS

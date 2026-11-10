@@ -115,6 +115,52 @@ class WrapperTests(unittest.TestCase):
             self.assertEqual(self.run_wrapper('bookos-power-helper', *bad).returncode, 64, bad)
 
 
+class CheckpointCommitTests(unittest.TestCase):
+    """BookOS must commit Android's userdata checkpoint after a healthy boot
+    (docs/slot-a-checkpoint.md). Mount lines below are from the real device."""
+
+    ACTIVE = ('/dev/block/dm-58 /data f2fs rw,lazytime,seclabel,noatime,checkpoint=disable:2812670,'
+              'checkpoint_merge,fsync_mode=nobarrier 0 0')
+    DONE = '/dev/block/dm-58 /data f2fs rw,lazytime,seclabel,noatime,checkpoint_merge,fsync_mode=nobarrier 0 0'
+
+    def pattern(self, path):
+        m = re.search(r"grep -Eq '([^']+)' /proc/mounts", path.read_text())
+        self.assertIsNotNone(m, path)
+        return m.group(1)
+
+    def matches(self, pattern, line):
+        return subprocess.run(['grep', '-Eq', pattern], input=line + '\n', text=True).returncode == 0
+
+    def test_gui_commits_after_ready_only_when_checkpointing(self):
+        text = (DEVICE / 'bookos-gui.sh').read_text()
+        commit = text.index('/system/bin/vdc checkpoint commitChanges')
+        # After the last failure exit (panel restore), before ready is announced.
+        self.assertLess(text.rindex('exit 46'), commit, 'commit only after the boot is proven healthy')
+        self.assertLess(commit, text.index('echo "status=ready"'), 'status=ready must imply the commit ran')
+        self.assertIn('echo "boot_committed=$BOOT_COMMIT"', text)
+        self.assertIn('/system/bin/timeout 60 /system/bin/vdc', text)
+        pattern = self.pattern(DEVICE / 'bookos-gui.sh')
+        self.assertTrue(self.matches(pattern, self.ACTIVE))
+        self.assertFalse(self.matches(pattern, self.DONE))
+
+    def test_start_commits_only_without_gui_and_with_ssh(self):
+        text = (DEVICE / 'bookos-start.sh').read_text()
+        commit = text.index('/system/bin/timeout 60 /system/bin/vdc checkpoint commitChanges')
+        block = text[text.index('When no GUI starts'):]
+        self.assertIn('[ "$GUI_WILL_START" = no ]', block)
+        self.assertIn('[ "$SSH_STATUS" = started ]', block)
+        # Same predicate as the GUI launch, and after the background launches,
+        # so a stalled vold cannot keep the desktop or network from starting.
+        self.assertLess(text.index('GUI_WILL_START=yes'), commit)
+        self.assertLess(text.index('bookos-network.sh >>"$LOG" 2>&1 &'), commit)
+
+    def test_install_ui_refuses_uncommitted_boot(self):
+        pattern = self.pattern(DEVICE / 'install-ui.sh')
+        self.assertTrue(self.matches(pattern, self.ACTIVE.replace(' /data ', ' /mnt/android-data ')))
+        self.assertFalse(self.matches(pattern, self.DONE.replace(' /data ', ' /mnt/android-data ')))
+        self.assertFalse(self.matches(pattern, self.ACTIVE), 'chroot sees /data at /mnt/android-data')
+
+
 class AddAdminKeyTests(unittest.TestCase):
     """bookos-add-admin must reject private keys before touching anything."""
 
