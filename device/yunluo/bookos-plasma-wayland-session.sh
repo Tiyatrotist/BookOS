@@ -87,6 +87,10 @@ ROTATE_PID=$!
 /usr/bin/python3 /usr/local/lib/bookos/power_button.py \
     >>/tmp/bookos-power-button.log 2>&1 &
 POWER_BUTTON_PID=$!
+# The panel stays black after a DPMS wake until the backlight is restored.
+/usr/bin/python3 /usr/local/lib/bookos/dpms_wayland.py \
+    >>/tmp/bookos-dpms-wayland.log 2>&1 &
+DPMS_PID=$!
 
 count=0
 while [ "$count" -lt 30 ]; do
@@ -119,5 +123,5 @@ if command -v paplay >/dev/null 2>&1 && \
 fi
 pgrep -f '/usr/bin/kwin_wayland' >/dev/null
 pgrep -f '(^|/)plasmashell([[:space:]]|$)' >/dev/null
-trap 'kill "$ROTATE_PID" "$POWER_BUTTON_PID" 2>/dev/null; rm -f "$READY"' EXIT HUP INT TERM
+trap 'kill "$ROTATE_PID" "$POWER_BUTTON_PID" "$DPMS_PID" 2>/dev/null; rm -f "$READY"' EXIT HUP INT TERM
 wait "$PLASMA_PID"

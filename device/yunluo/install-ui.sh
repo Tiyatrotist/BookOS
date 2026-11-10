@@ -97,7 +97,7 @@ if [ -d /home/bookos/.config/lxqt ]; then
 fi
 install -m 0644 "$SOURCE/ui/orientation.py" "$SOURCE/ui/autorotate.py" \
     "$SOURCE/ui/display_power.py" "$SOURCE/ui/power_button.py" /usr/local/lib/bookos/
-install -m 0644 "$SOURCE/orientation_wayland.py" "$SOURCE/autorotate-wayland.py" \
+install -m 0644 "$SOURCE/orientation_wayland.py" "$SOURCE/autorotate-wayland.py" "$SOURCE/dpms_wayland.py" \
     "$SOURCE/bookos-seat-broker.py" "$SOURCE/bookos-bt-bridge.py" \
     /usr/local/lib/bookos/
 install -m 0755 "$SOURCE/force-full-repaint.py" /usr/local/lib/bookos/

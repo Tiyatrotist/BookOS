@@ -114,3 +114,21 @@ was a boot logo, animation, lockscreen or launcher. A native/direct boot change
 requires separate image validation and cannot be claimed solved by the DPMS
 repair. The next touch calibration is deferred until the screen is usable and
 the user has authenticated normally.
+
+## Wayland: screen stayed black after the display was turned off (2026-11-10)
+
+Symptom: "the tablet does not turn on, no picture". BookOS was in fact running
+(Plasma Wayland up, SSH up), but the connector was DPMS Off / disabled.
+PowerDevil (installed since RC33) turns the display off after idle. This panel
+keeps its hardware light at zero after a DPMS wake, and in the Wayland session
+nothing restored it: `ui/display_power.py` does that only for X11.
+
+- Recovered live with `kscreen-doctor --dpms on`, then `bookos-panel-restore`.
+- Applied on the device: PowerDevil idle dim, display-off and auto-suspend
+  disabled for `bookos` in all three profiles (`~/.config/powerdevilrc`).
+- Fix in the repo: `dpms_wayland.py` watches
+  `/sys/class/drm/card0-DSI-1/dpms` and calls the pinned panel-restore wrapper
+  on every Off→On transition. `bookos-plasma-wayland-session.sh` starts it, and
+  `install-ui.sh` installs it.
+- Status: unit-tested (`tests/test_dpms_wayland.py`). Not yet run on the
+  device (it was disconnected before the live test).
