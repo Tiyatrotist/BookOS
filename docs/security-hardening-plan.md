@@ -216,6 +216,30 @@ flag through `/data`.
 
 ### Phase 2 — close the network door (fixes T1; highest value)
 
+**Status (2026-11-10): done on the tablet**, except the password change, which
+is the owner's step.
+
+1. An ed25519 key (`%USERPROFILE%\.ssh\bookos_yunluo`, no passphrase yet) was
+   provisioned to `~bookos/.ssh/authorized_keys` by a one-shot start-script
+   block, installed from slot B with the owner's approval.
+2. The RC34 bundle (`a2801a60…`) was installed with `install-ui.sh` from a
+   root-only stage. Backup: `/var/backups/bookos-ui/20261110T135833`. The
+   deployed `bookos-network.sh` differs from the bundle and was kept, as
+   designed.
+3. `bookos-harden-ssh check`: on the 2223 test sshd, key login worked and the
+   password was refused with `Permission denied (publickey)`. Then `apply`,
+   then reload.
+4. On 2222, before and after a reboot: key login OK; password login refused
+   (`publickey` only); Plasma Wayland ready; `ssh=started`.
+
+Rollback: `sudo bookos-harden-ssh --rollback`, or the restore-ssh break-glass
+variant.
+
+Still open:
+- `passwd` (the image password still guards the lock screen and console).
+- A passphrase on the key (`ssh-keygen -p -f …\bookos_yunluo`).
+- Phase 3 needs the owner to set the `bookosadm` password.
+
 1. Switch PC tooling to a key **before** changing the password. The old
    tooling logs in with the fixed password through `SSH_ASKPASS`; retire it.
    In PowerShell:
