@@ -24,8 +24,8 @@ def stock(relpath):
 class KeyboardOverrides(unittest.TestCase):
     def test_tablet_json_only_three_keys_differ(self):
         mine = json.loads((MALIIT / "tablet.json").read_text(encoding="utf-8"))
-        self.assertEqual(mine["keyboardHeightLandscape"], 0.40)
-        self.assertEqual(mine["keyboardHeightPortrait"], 0.33)
+        self.assertEqual(mine["keyboardHeightLandscape"], 0.455)
+        self.assertEqual(mine["keyboardHeightPortrait"], 0.34)
         base = json.loads(stock("usr/share/maliit/keyboard2/devices/tablet.json"))
         self.assertEqual(mine["fontSize"], base["fontSize"] * 1.2)
         self.assertEqual(mine.keys(), base.keys())

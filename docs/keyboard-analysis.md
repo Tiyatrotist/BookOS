@@ -123,3 +123,29 @@ Known limits of this first version (review, 2026-11-10):
 - Only `Keyboard_tr.qml` has the navigation row; tr email/URL layouts and en do not.
 - The 0.40 height applies to every layout, so 4-row layouts get taller keys than the 5-row tr layout.
 - Whether `up` and `end` reach Konsole as cursor keys must be checked on the device.
+
+## 8. BookOS keyboard (replacement UI)
+
+`device/yunluo/maliit/Keyboard.qml` no longer wraps stock `KeyboardContainer`; it is a new
+full-width UI (`maliit/bookos/{BKey.qml,Glyphs.qml,Pages.js,OskBridge.js}`) that still talks to
+Maliit exactly like stock: `event_handler.onKeyPressed/onKeyReleased(text, action)` for text
+(`""`/`backspace`/`return`/`space`), `Keyboard.selectNextLanguage()`, `Keyboard.hide()`,
+`MaliitGeometry.shown/visibleRect`, and the `activateAutocaps`/`deactivateAutocaps`/`keyboardReset`
+connections. Pages: Turkish-Q ABC, `?123` symbols, Fn (F1-F12, Home/End/PgUp/PgDn/Ins/Del).
+Shift is explicit (`i`->`İ`, `ı`->`I`); tap = one-shot, double tap = caps.
+
+Esc/Tab/arrows/F-keys/Home..Del and Ctrl/Alt chords cannot be committed as text, so they POST to
+`bookos-osk-keys.py` (uinput device "BookOS OSK", HTTP on 127.0.0.1:47311, header `X-BookOS-Kbd: 1`,
+Host must match, 64-byte body, key whitelist, ~200 events/s, Ctrl+Alt+F1-F12 and Ctrl+Alt+Del refused).
+It is started and killed by `bookos-plasma-wayland-session.sh`; `KWIN_IM_SHOW_ALWAYS=1` was already
+exported there. Ctrl/Alt are sticky (tap = one-shot, second tap = locked); with one armed an ASCII
+key sends a chord instead of text.
+
+Install: `install-ui.sh` copies the QML tree and helper (backing up stock `Keyboard.qml`/`tablet.json`),
+and sets `predictive-text`, `auto-completion`, `enable-magnifier` to false. `maliit/rollback-osk.sh`
+restores stock and removes the helper (the session then simply skips it).
+Sizes: `keyboardHeightLandscape 0.455`, `keyboardHeightPortrait 0.34`.
+
+Not verified on the device (no Qt or hardware here): QML load, Canvas glyphs on the software backend
+(Text fallback exists), multi-touch with `MultiPointTouchArea`, XHR to loopback, the Wayland
+focus path of uinput keys. `Keyboard_tr.qml` is still installed but no longer used.

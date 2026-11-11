@@ -18,7 +18,7 @@ log() { echo "bookos-tablet-ux: $*" >&2; }
 # Offline backups are named <timestamp>-<pid>; the one-time panel backup is s-<...>.
 newest() { ls -1 "$ROOT" 2>/dev/null | grep -v '^s-' | sort | tail -n 1; }
 newest_session() { ls -1 "$ROOT" 2>/dev/null | grep '^s-' | sort | tail -n 1; }
-SESSION_MARK=$DATA/bookos/ux-session-v1
+SESSION_MARK=$DATA/bookos/ux-session-v2
 
 in_manifest() {
     while read -r _ p; do
@@ -127,8 +127,10 @@ session() {
         mkdir -p "$BK"; : > "$BK/manifest"
         add_backup "$APPLETS"
     fi
+    # Only the bottom task bar needs thumb-sized targets; a 68 px top bar just
+    # costs screen height (v1 made every panel 68 px, v2 corrects that).
     js='panels().forEach(function (p) {
-  p.height = 68;
+  p.height = (p.location === "bottom") ? 68 : 44;
   p.hiding = "none";
   p.widgets().forEach(function (w) {
     if (w.type === "org.kde.plasma.icontasks") {

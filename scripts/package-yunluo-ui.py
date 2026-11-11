@@ -50,7 +50,7 @@ ARTEFACTS = {
 
 def package(destination, root=ROOT):
     source = root / 'device/yunluo'
-    files = {str(p.relative_to(source)): p.read_bytes()
+    files = {p.relative_to(source).as_posix(): p.read_bytes()
              for p in sorted(source.rglob('*'))
              if p.is_file() and '__pycache__' not in p.parts and p.suffix != '.pyc'}
     for name, (artefact, builder) in ARTEFACTS.items():

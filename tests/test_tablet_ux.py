@@ -66,7 +66,7 @@ class TabletUxTest(unittest.TestCase):
         self.run_ux("--session")
         text = self.log.read_text()
         self.assertIn("evaluateScript", text)
-        self.assertIn("p.height = 68", text)
+        self.assertIn('p.height = (p.location === "bottom") ? 68 : 44', text)
         self.assertIn("org.kde.KWin /KWin reconfigure", text)
 
     def test_hooks(self):

@@ -1,0 +1,11 @@
+{
+    "KPackageStructure": "Plasma/LookAndFeel",
+    "KPlugin": {
+        "Authors": [{"Name": "BookOS"}],
+        "Description": "BookOS boot splash",
+        "Id": "org.bookos.splash",
+        "License": "GPL-2.0-or-later",
+        "Name": "BookOS Splash",
+        "Version": "1.0"
+    }
+}

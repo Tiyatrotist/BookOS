@@ -88,6 +88,11 @@ if [ -f "$MALIIT_KEYBOARD_QML" ]; then
     mkdir -p "$BACKUP/maliit"
     cp -p "$MALIIT_KEYBOARD_QML" "$BACKUP/maliit/Keyboard.qml"
     install -m 0644 "$SOURCE/maliit/Keyboard.qml" "$MALIIT_KEYBOARD_QML"
+    # The replacement Keyboard.qml imports these; rollback-osk.sh removes them.
+    install -d -m 0755 "$(dirname "$MALIIT_KEYBOARD_QML")/bookos"
+    install -m 0644 "$SOURCE/maliit/bookos/BKey.qml" "$SOURCE/maliit/bookos/Glyphs.qml" \
+        "$SOURCE/maliit/bookos/Pages.js" "$SOURCE/maliit/bookos/OskBridge.js" \
+        "$(dirname "$MALIIT_KEYBOARD_QML")/bookos/"
 fi
 MALIIT_TABLET_JSON=/usr/share/maliit/keyboard2/devices/tablet.json
 if [ -f "$MALIIT_TABLET_JSON" ]; then
@@ -112,7 +117,7 @@ install -m 0644 "$SOURCE/ui/orientation.py" "$SOURCE/ui/autorotate.py" \
 install -m 0644 "$SOURCE/orientation_wayland.py" "$SOURCE/autorotate-wayland.py" "$SOURCE/dpms_wayland.py" \
     "$SOURCE/bookos-seat-broker.py" "$SOURCE/bookos-bt-bridge.py" \
     /usr/local/lib/bookos/
-install -m 0755 "$SOURCE/force-full-repaint.py" /usr/local/lib/bookos/
+install -m 0755 "$SOURCE/force-full-repaint.py" "$SOURCE/bookos-osk-keys.py" /usr/local/lib/bookos/
 install -m 0755 "$SOURCE/bookos-upower-yunluo.sh" \
     "$SOURCE/bookos-upower-yunluo-namespace.sh" /usr/local/lib/bookos/
 install -m 0755 "$SOURCE/lib/libbookos-kwin-transform.so" \
@@ -153,6 +158,8 @@ fi
 install -Dm 0644 "$SOURCE/audio/volume-prime.wav" \
     /usr/local/share/bookos/volume-prime.wav
 /bin/sh "$SOURCE/plymouth/install.sh"
+# Cosmetic only: a boot-animation failure must not abort the UI install.
+/bin/sh "$SOURCE/bootanim/install.sh" || echo "WARNING: bootanim install failed, continuing" >&2
 install -m 0755 "$SOURCE/bookos-plasma-session.sh" /usr/local/bin/bookos-plasma-session
 install -m 0755 "$SOURCE/bookos-plasma-wayland-session.sh" \
     /usr/local/bin/bookos-plasma-wayland-session
@@ -235,6 +242,12 @@ if [ -x /usr/bin/maliit-keyboard ] && \
         org.maliit.keyboard.maliit active-language tr
     runuser -u bookos -- /usr/bin/dbus-run-session /usr/bin/gsettings set \
         org.maliit.keyboard.maliit key-press-haptic-feedback false
+    # The custom keyboard has no suggestion/magnifier UI worth the CPU on this
+    # software-rendered panel.
+    for KEY in predictive-text auto-completion enable-magnifier; do
+        runuser -u bookos -- /usr/bin/dbus-run-session /usr/bin/gsettings set \
+            org.maliit.keyboard.maliit "$KEY" false
+    done
 fi
 runuser -u bookos -- /usr/bin/kwriteconfig6 --file kdeglobals --group KDE --key AnimationDurationFactor 0
 runuser -u bookos -- /usr/bin/kwriteconfig6 --file kdeglobals --group KDE --key SingleClick true

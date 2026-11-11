@@ -47,6 +47,14 @@ fi
 # variable set at startup KWin assumes it should nest in another compositor;
 # with neither DISPLAY nor WAYLAND_DISPLAY it correctly selects DRM.
 unset DISPLAY WAYLAND_DISPLAY
+# uinput injector for the on-screen keyboard's Esc/Tab/arrows/Ctrl/Alt keys.
+# Absent after maliit/rollback-osk.sh, so the session still starts without it.
+OSK_KEYS=/usr/local/lib/bookos/bookos-osk-keys.py
+OSK_KEYS_PID=
+if [ -f "$OSK_KEYS" ]; then
+    /usr/bin/python3 -I "$OSK_KEYS" >>/tmp/bookos-osk-keys.log 2>&1 &
+    OSK_KEYS_PID=$!
+fi
 startplasma-wayland &
 PLASMA_PID=$!
 
@@ -128,5 +136,5 @@ if command -v paplay >/dev/null 2>&1 && \
 fi
 pgrep -f '/usr/bin/kwin_wayland' >/dev/null
 pgrep -f '(^|/)plasmashell([[:space:]]|$)' >/dev/null
-trap 'kill "$ROTATE_PID" "$POWER_BUTTON_PID" "$DPMS_PID" 2>/dev/null; rm -f "$READY"' EXIT HUP INT TERM
+trap 'kill "$ROTATE_PID" "$POWER_BUTTON_PID" "$DPMS_PID" ${OSK_KEYS_PID:+"$OSK_KEYS_PID"} 2>/dev/null; rm -f "$READY"' EXIT HUP INT TERM
 wait "$PLASMA_PID"
