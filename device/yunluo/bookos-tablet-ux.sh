@@ -21,7 +21,8 @@ newest() { ls -1 "$ROOT" 2>/dev/null | grep -v '^[sb]-' | sort | tail -n 1; }
 newest_session() { ls -1 "$ROOT" 2>/dev/null | grep '^s-' | sort | tail -n 1; }
 newest_brand() { ls -1 "$ROOT" 2>/dev/null | grep '^b-' | sort | tail -n 1; }
 SESSION_MARK=$DATA/bookos/ux-session-v2
-BRAND_MARK=$DATA/bookos/brand-v1
+# v2: the orange/navy rebrand; kdeglobals holds a copy of the old scheme.
+BRAND_MARK=$DATA/bookos/brand-v2
 SCHEME=${BOOKOS_BRAND_SCHEME:-/usr/share/color-schemes/BookOSDark.colors}
 WALLPAPER=${BOOKOS_BRAND_WALLPAPER:-/usr/share/wallpapers/org.bookos.wallpaper}
 

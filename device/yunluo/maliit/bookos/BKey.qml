@@ -11,12 +11,12 @@ Item {
     property string glyph: ""
     property string tone: "letter"      // letter | special | accent
     property bool latched: false        // Ctrl/Alt/Shift armed: accent colour
-    property bool locked: false         // adds the white bar
+    property bool locked: false         // adds the on-accent bar
     property bool fireOnPress: false    // helper keys act on touch-down
     property bool repeat: false         // auto-repeat while held (arrows)
     property real labelSize: 30
     property int labelWeight: Font.Normal
-    property color labelColor: "#eef1f6"
+    property color labelColor: "#f1f3f5"
     property real inset: 3
     property bool pressed: false
 
@@ -28,14 +28,14 @@ Item {
         anchors.fill: parent
         anchors.margins: key.inset
         radius: 10
-        color: key.pressed ? "#4b5463"
-             : (key.latched || key.tone === "accent") ? "#4cc9f0"
-             : key.tone === "special" ? "#3e4350" : "#2f333d"
+        color: key.pressed ? "#34436b"
+             : (key.latched || key.tone === "accent") ? "#ff8a1f"
+             : key.tone === "special" ? "#283559" : "#1c2748"
     }
     Text {
         visible: key.hint !== ""
         text: key.hint
-        color: "#a9b0be"
+        color: "#aab3c8"
         font.family: "Noto Sans"
         font.pixelSize: 13
         anchors.top: parent.top
@@ -47,7 +47,7 @@ Item {
         visible: key.glyph === ""
         anchors.centerIn: parent
         text: key.label
-        color: (key.latched || key.tone === "accent") ? "#0b0d11" : key.labelColor
+        color: (key.latched || key.tone === "accent") ? "#0a1128" : key.labelColor
         font.family: "Noto Sans"
         font.pixelSize: key.labelSize
         font.weight: key.labelWeight
@@ -57,7 +57,7 @@ Item {
         anchors.centerIn: parent
         kind: key.glyph
         filled: key.locked || key.latched
-        color: (key.latched || key.tone === "accent") ? "#0b0d11" : "#eef1f6"
+        color: (key.latched || key.tone === "accent") ? "#0a1128" : "#f1f3f5"
         width: 28
         height: 28
     }
@@ -65,7 +65,7 @@ Item {
         visible: key.locked
         width: 18
         height: 3
-        color: "#0b0d11"
+        color: "#0a1128"
         anchors.horizontalCenter: parent.horizontalCenter
         anchors.bottom: parent.bottom
         anchors.bottomMargin: key.inset + 6

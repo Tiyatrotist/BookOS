@@ -55,7 +55,9 @@ rm -rf "$THEME_DIR"
 mkdir -p "$THEME_DIR/contents/splash/images"
 install -m 0644 "$SOURCE/ksplash/metadata.json" "$THEME_DIR/metadata.json"
 install -m 0644 "$SOURCE/ksplash/contents/splash/Splash.qml" "$THEME_DIR/contents/splash/Splash.qml"
-for ART in emblem.png wordmark.png; do
+# Fallback geometry first (Splash.qml imports it); a rendered out/ copy replaces it below.
+install -m 0644 "$SOURCE/ksplash/contents/splash/images/logo-geometry.js" "$THEME_DIR/contents/splash/images/logo-geometry.js"
+for ART in logo.png logo-geometry.js; do
     if [ -f "$SOURCE/out/$ART" ]; then
         install -m 0644 "$SOURCE/out/$ART" "$THEME_DIR/contents/splash/images/$ART"
     else

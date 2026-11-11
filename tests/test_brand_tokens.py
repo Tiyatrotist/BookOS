@@ -68,7 +68,7 @@ class TokenTest(unittest.TestCase):
     def test_files_use_only_token_colours(self):
         ok = allowed_hexes()
         files = list((YUNLUO / 'maliit').rglob('*.qml')) + [
-            YUNLUO / 'bootanim/render_bootanim.py',
+            YUNLUO / 'bootanim/render_bootanim.py', BRAND / 'logo/bookos_logo.py',
             YUNLUO / 'bootanim/ksplash/contents/splash/Splash.qml']
         for f in files:
             text = f.read_text(encoding='utf-8')
@@ -85,6 +85,37 @@ class TokenTest(unittest.TestCase):
         self.assertIn(accent, text)
         self.assertIn(accent, (YUNLUO / 'bootanim/render_bootanim.py').read_text(encoding='utf-8'))
         self.assertNotIn('#3d7bff', text)
+
+
+class LogoTest(unittest.TestCase):
+    def setUp(self):
+        self.logo = _load('bookos_logo', BRAND / 'logo/bookos_logo.py')
+
+    def test_lemniscate_fits_box_and_starts_at_crossing(self):
+        pts = self.logo.lemniscate_points(100, 50, 400, 120, 64)
+        self.assertAlmostEqual(pts[0][0], 100, places=6)
+        self.assertAlmostEqual(pts[0][1], 50, places=6)
+        self.assertAlmostEqual(max(x for x, _ in pts), 300, delta=1)
+        self.assertAlmostEqual(min(x for x, _ in pts), -100, delta=1)
+        self.assertAlmostEqual(max(y for _, y in pts) - min(y for _, y in pts), 120, delta=1)
+
+    def test_logo_colours_are_brand_tokens(self):
+        fixed = TOKENS['fixed']
+        self.assertEqual(self.logo.ORANGE_LIGHT, fixed['brand.orange.light'])
+        self.assertEqual(self.logo.ORANGE_DEEP, fixed['brand.orange.deep'])
+        self.assertEqual(self.logo.WHITE, fixed['logo.white'])
+        self.assertGreaterEqual(contrast(fixed['brand.navy'], fixed['brand.orange.light']), 4.5)
+
+    def test_svgs_use_brand_colours(self):
+        for name in ('bookos-logo.svg', 'bookos-mark.svg'):
+            text = (BRAND / 'logo' / name).read_text(encoding='utf-8')
+            self.assertIn('linearGradient', text)
+            for m in re.finditer(r'#[0-9a-fA-F]{6}', text):
+                self.assertIn(m.group(0).lower(), allowed_hexes(), f'{name}: {m.group(0)}')
+
+    def test_svg_path_helper_is_closed(self):
+        d = self.logo.lemniscate_svg(0, 0, 100, 40)
+        self.assertTrue(d.startswith('M') and d.endswith('Z'))
 
 
 class ColorSchemeTest(unittest.TestCase):
@@ -223,18 +254,18 @@ class SessionStepTest(unittest.TestCase):
         self.assertIn('scheme BookOSDark', text)
         self.assertIn('Theme breeze-dark', text)
         self.assertIn(f'wall {self.tmp / "wall"}', text)
-        self.assertTrue((self.home / '.local/share/bookos/brand-v1').is_file())
+        self.assertTrue((self.home / '.local/share/bookos/brand-v2').is_file())
         self.log.write_text('')
         self.ux('--session')
         self.assertNotIn('scheme', self.log.read_text())
         self.ux('--rollback')
         self.assertEqual((self.home / '.config/kdeglobals').read_text(), 'orig\n')
-        self.assertFalse((self.home / '.local/share/bookos/brand-v1').exists())
+        self.assertFalse((self.home / '.local/share/bookos/brand-v2').exists())
 
     def test_missing_scheme_is_retried_later(self):
         self.scheme.unlink()
         self.ux('--session')
-        self.assertFalse((self.home / '.local/share/bookos/brand-v1').exists())
+        self.assertFalse((self.home / '.local/share/bookos/brand-v2').exists())
 
 
 if __name__ == '__main__':

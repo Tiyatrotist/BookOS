@@ -4,9 +4,10 @@
 Usage: render_wallpaper.py [OUTDIR]       render into OUTDIR (default out/org.bookos.wallpaper)
        render_wallpaper.py --check [DIR]  validate a package; needs no PyQt6
 
-The motif is a page fold: two pages meeting at a spine under a single spark,
-echoing the emblem. Only integer geometry and no randomness, so the output is
-reproducible on the same Qt build. PyQt6 is imported lazily like render_bootanim.
+The motif is the B∞kOS infinity: a few nested, very faint lemniscate lines
+bleeding off the edges, one of them in orange. No text, so icons stay readable.
+No randomness, so the output is reproducible on the same Qt build. PyQt6 is
+imported lazily like render_bootanim.
 """
 import json
 import os
@@ -24,12 +25,12 @@ META = {
     'KPackageStructure': 'Wallpaper/Images',
     'KPlugin': {
         'Authors': [{'Name': 'BookOS'}],
-        'Description': 'BookOS sayfa kıvrımı duvar kâğıdı',
+        'Description': 'BookOS sonsuzluk işareti duvar kâğıdı',
         'Id': 'org.bookos.wallpaper',
         'License': 'GPL-2.0-or-later',
         'Name': 'BookOS',
         'Name[tr]': 'BookOS',
-        'Version': '1.0',
+        'Version': '2.0',
     },
 }
 
@@ -65,44 +66,47 @@ def tokens():
     return json.loads((HERE / 'tokens.json').read_text(encoding='utf-8'))['themes']
 
 
-def paint(p, w, h, t):
-    from PyQt6.QtCore import Qt, QPointF
-    from PyQt6.QtGui import QBrush, QColor, QLinearGradient, QPen, QPolygonF
+def _logo():
+    """Shared lemniscate code, imported by path (repo layout or installed bundle)."""
+    for base in (HERE / 'logo', HERE / '..' / 'brand' / 'logo'):
+        if (base / 'bookos_logo.py').is_file():
+            sys.path.insert(0, str(base.resolve()))
+            import bookos_logo
+            return bookos_logo
+    raise SystemExit('bookos_logo.py not found in brand/logo')
 
-    def pt(x, y):
-        return QPointF(round(w * x), round(h * y))
 
-    p.fillRect(0, 0, w, h, QColor(t['bg.base']))
-    # Valley fold: the spine sits at 52% height, pages rise towards the sides.
-    pages = (
-        ([(0, .30), (.5, .52), (.5, 1.02), (0, 1.02)], t['bg.window'], t['bg.base']),
-        ([(1, .30), (.5, .52), (.5, 1.02), (1, 1.02)], t['bg.raised'], t['bg.window']),
-    )
-    for poly, top, bottom in pages:
-        grad = QLinearGradient(pt(.5, .3), pt(.5, 1.0))
-        grad.setColorAt(0, QColor(top))
-        grad.setColorAt(1, QColor(bottom))
-        p.setPen(Qt.PenStyle.NoPen)
-        p.setBrush(QBrush(grad))
-        p.drawPolygon(QPolygonF([pt(x, y) for x, y in poly]))
+def paint(p, w, h, t, dark):
+    from PyQt6.QtCore import Qt
+    from PyQt6.QtGui import QColor, QLinearGradient, QPen
+    logo = _logo()
+    grad = QLinearGradient(0, 0, 0, h)
+    top, bottom = (t['bg.base'], t['bg.window']) if dark else (t['bg.raised'], t['bg.window'])
+    grad.setColorAt(0, QColor(top))
+    grad.setColorAt(1, QColor(bottom))
+    p.fillRect(0, 0, w, h, grad)
     unit = max(2, min(w, h) // 300)
-    # Page-edge lines parallel to the top edges, faint like the emblem's page lines.
-    edge = QColor(t['border'])
-    edge.setAlpha(170)
-    p.setPen(QPen(edge, unit))
-    for i in (1, 2, 3):
-        dy = .035 * i
-        p.drawLine(pt(0, .30 + dy), pt(.5, .52 + dy))
-        p.drawLine(pt(1, .30 + dy), pt(.5, .52 + dy))
-    accent = QColor(t['accent'])
-    accent.setAlpha(110)
-    p.setPen(QPen(accent, unit * 2))
-    p.drawLine(pt(.5, .52), pt(.5, 1.02))
-    accent.setAlpha(200)
-    p.setPen(Qt.PenStyle.NoPen)
-    p.setBrush(accent)
-    r = max(4, min(w, h) // 90)
-    p.drawEllipse(pt(.5, .40), r, r)
+    base_w = max(w, h) * 0.95
+    p.save()
+    p.translate(w * 0.56, h * 0.5)
+    p.rotate(-76 if h > w else -14)   # stands up on a portrait panel
+    # (scale, colour, alpha, width in units): all low contrast; the orange ring is the accent.
+    rings = (
+        (1.00, t['border'], 255 if dark else 150, 1.0),
+        (0.82, t['surface'], 120 if dark else 255, 1.0),
+        (0.64, t['accent'], 70 if dark else 90, 2.0),
+        (0.46, t['border'], 255 if dark else 150, 1.0),
+        (0.28, t['surface'], 120 if dark else 255, 1.0),
+    )
+    p.setBrush(Qt.BrushStyle.NoBrush)
+    for scale, color, alpha, width in rings:
+        c = QColor(color)
+        c.setAlpha(alpha)
+        pen = QPen(c, unit * width)
+        pen.setJoinStyle(Qt.PenJoinStyle.RoundJoin)
+        p.setPen(pen)
+        p.drawPath(logo.lemniscate_path(0, 0, base_w * scale, base_w * scale / 2.3, 96))
+    p.restore()
 
 
 def render(outdir):
@@ -116,7 +120,7 @@ def render(outdir):
         img = QImage(w, h, QImage.Format.Format_RGB32)
         p = QPainter(img)
         p.setRenderHint(QPainter.RenderHint.Antialiasing)
-        paint(p, w, h, themes[theme])
+        paint(p, w, h, themes[theme], theme == 'dark')
         p.end()
         return img
 

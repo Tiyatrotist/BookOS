@@ -1,7 +1,9 @@
 #!/usr/bin/env python3
 """Render the BookOS boot animation (Android bootanimation.zip) and KSplash art.
 
-Usage: render_bootanim.py OUTDIR         render zip, emblem.png, wordmark.png, preview.png
+The B∞kOS logo itself is drawn by brand/logo/bookos_logo.py (shared with the wallpaper).
+
+Usage: render_bootanim.py OUTDIR         render zip, logo.png, logo-geometry.js, preview.png
        render_bootanim.py --check ZIP    validate an existing zip (needs no PyQt6)
 
 PyQt6 is imported lazily so the validator and its tests run anywhere.
@@ -13,10 +15,16 @@ import sys
 import zipfile
 from pathlib import Path
 
+HERE = Path(__file__).resolve().parent
+
 W = H = 720            # small centred canvas keeps the zip tiny; bootanim does not scale
 FPS = 30
-INTRO, LOOP = 54, 60   # frames; loop is 2 s so pulse and progress line repeat seamlessly
-CYAN = '#4cc9f0'
+INTRO, LOOP = 36, 60   # frames: 1.2 s draw-in, then a 2 s seamless loop
+DRAW = 30              # intro frame at which the infinity is fully drawn
+BLACK = '#000000'
+ORANGE = '#ff8a1f'     # progress line (accent)
+LOGO_W = 560           # logo width in the 720 px canvas
+BAR_Y = 470
 MAX_ZIP = 3 * 1024 * 1024
 ZIP_DATE = (1980, 1, 1, 0, 0, 0)   # fixed so the zip is byte-reproducible
 PNG_MAGIC = b'\x89PNG\r\n\x1a\n'
@@ -75,126 +83,46 @@ def _ease(t):
     return t * t * (3 - 2 * t)
 
 
-def _book_paths():
-    """Open book in a 400x400 box: two outlines meeting at the spine."""
-    from PyQt6.QtGui import QPainterPath
-    paths = []
-    for s in (-1, 1):
-        path = QPainterPath()
-        path.moveTo(200, 316)
-        path.cubicTo(200 + s * 50, 284, 200 + s * 108, 278, 200 + s * 152, 292)
-        path.lineTo(200 + s * 152, 104)
-        path.cubicTo(200 + s * 108, 90, 200 + s * 50, 96, 200, 128)
-        path.lineTo(200, 316)
-        paths.append(path)
-    return paths
-
-
-def draw_emblem(p, reveal, glow=0.0, shine=None):
-    """Draw the emblem into a 400x400 box on painter p.
-
-    reveal 0..1 draws the strokes in; glow 0..1 strengthens a soft halo; shine
-    (0..1, or None) moves a white highlight along the outline.
-    """
-    from PyQt6.QtCore import Qt, QPointF
-    from PyQt6.QtGui import QColor, QPen
-    if reveal <= 0:
-        return
-    width = 12.0
-    p.setBrush(Qt.BrushStyle.NoBrush)
-    for path in _book_paths():
-        length = path.length()
-        halo = QColor(CYAN)
-        halo.setAlphaF(0.10 + 0.22 * glow)
-        for pen_w, color in ((width + 14, halo), (width, QColor(CYAN))):
-            pen = QPen(color, pen_w)
-            pen.setCapStyle(Qt.PenCapStyle.FlatCap)
-            pen.setJoinStyle(Qt.PenJoinStyle.RoundJoin)
-            if reveal < 1:   # dash trick: one dash of reveal*length, then a long gap
-                pen.setDashPattern([length * reveal / pen_w, length * 2 / pen_w])
-            p.setPen(pen)
-            p.drawPath(path)
-        if shine is not None:
-            seg = length * 0.14
-            pen = QPen(QColor(255, 255, 255, int(235 * math.sin(math.pi * shine))), width)
-            pen.setCapStyle(Qt.PenCapStyle.FlatCap)
-            pen.setDashPattern([seg / width, (length - seg) / width])
-            pen.setDashOffset(((length - shine * length) % length) / width)
-            p.setPen(pen)
-            p.drawPath(path)
-    # Page lines and the spark above the spine appear once the outline is done.
-    fade = _ease((reveal - 0.85) / 0.15)
-    if fade > 0:
-        lines = QColor('#a9b0be')
-        lines.setAlpha(int(150 * fade))
-        pen = QPen(lines, 7)
-        pen.setCapStyle(Qt.PenCapStyle.RoundCap)
-        p.setPen(pen)
-        for s in (-1, 1):
-            for i, y in enumerate((160, 198, 236)):
-                p.drawLine(QPointF(200 + s * 30, y), QPointF(200 + s * (112 - 14 * i), y))
-        p.setPen(Qt.PenStyle.NoPen)
-        p.setBrush(QColor(255, 255, 255, int(255 * fade * (0.7 + 0.3 * glow))))
-        p.drawEllipse(QPointF(200, 62), 9 + 3 * glow, 9 + 3 * glow)
-
-
-def draw_wordmark(p, w, h, alpha=1.0):
-    from PyQt6.QtCore import Qt, QRectF
-    from PyQt6.QtGui import QColor, QFont, QFontMetricsF
-    font = QFont()
-    font.setFamilies(['Noto Sans', 'DejaVu Sans'])
-    font.setPixelSize(int(h * 0.72))
-    font.setWeight(QFont.Weight.DemiBold)
-    font.setLetterSpacing(QFont.SpacingType.AbsoluteSpacing, 3)
-    p.setFont(font)
-    fm = QFontMetricsF(font)
-    x = (w - fm.horizontalAdvance('BookOS')) / 2
-    for text, color in (('Book', QColor('#eef1f6')), ('OS', QColor(CYAN))):
-        color.setAlphaF(alpha)
-        p.setPen(color)
-        adv = fm.horizontalAdvance(text)
-        p.drawText(QRectF(x, 0, adv + 4, h),
-                   int(Qt.AlignmentFlag.AlignVCenter | Qt.AlignmentFlag.AlignLeft), text)
-        x += adv
+def _logo():
+    """Import the shared logo module by path so the bundle layout works on the device."""
+    for base in (HERE / '..' / 'brand' / 'logo', HERE / 'logo'):   # repo / installed bundle
+        if (base / 'bookos_logo.py').is_file():
+            sys.path.insert(0, str(base.resolve()))
+            import bookos_logo
+            return bookos_logo
+    raise SystemExit('bookos_logo.py not found next to brand/ or bootanim/')
 
 
 def draw_progress(p, phase, alpha):
     from PyQt6.QtCore import QRectF, Qt
     from PyQt6.QtGui import QColor
-    track_w, y, seg = 320, 596, 110
+    track_w, seg = 320, 110
     x0 = (W - track_w) / 2
     p.setPen(Qt.PenStyle.NoPen)
     p.setBrush(QColor(255, 255, 255, int(34 * alpha)))
-    p.drawRoundedRect(QRectF(x0, y, track_w, 4), 2, 2)
+    p.drawRoundedRect(QRectF(x0, BAR_Y, track_w, 3), 1.5, 1.5)
     left = -seg + _ease(phase) * (track_w + seg)
     a, b = max(left, 0), min(left + seg, track_w)
     if b > a:
-        c = QColor(CYAN)
+        c = QColor(ORANGE)
         c.setAlphaF(alpha)
         p.setBrush(c)
-        p.drawRoundedRect(QRectF(x0 + a, y, b - a, 4), 2, 2)
+        p.drawRoundedRect(QRectF(x0 + a, BAR_Y, b - a, 3), 1.5, 1.5)
 
 
-def frame(reveal, word, bar, phase):
-    """One WxH frame. phase is the loop phase 0..1, or None during the intro."""
+def frame(reveal, word, bar, phase, head=None):
+    """One WxH frame. phase is the loop phase 0..1 (progress line), head the highlight position."""
     from PyQt6.QtGui import QColor, QImage, QPainter
+    logo = _logo()
     img = QImage(W, H, QImage.Format.Format_RGB32)
-    img.fill(QColor(0, 0, 0))
+    img.fill(QColor(BLACK))
     p = QPainter(img)
     p.setRenderHints(QPainter.RenderHint.Antialiasing | QPainter.RenderHint.TextAntialiasing)
-    glow = 0.5 - 0.5 * math.cos(2 * math.pi * phase) if phase is not None else 0.0
-    p.save()
-    p.translate(210, 70)
-    p.scale(0.75, 0.75)
-    draw_emblem(p, reveal, glow, phase)
-    p.restore()
-    if word > 0:
-        p.save()
-        p.translate(0, 430)
-        draw_wordmark(p, W, 90, word)
-        p.restore()
+    lw, lh = logo.logo_size(LOGO_W)
+    logo.draw_logo(p, (W - lw) / 2, 360 - lh / 2, LOGO_W, reveal=reveal, word=word,
+                   slide=40, head=head)
     if bar > 0:
-        draw_progress(p, phase or 0.0, bar)
+        draw_progress(p, phase, bar)
     p.end()
     return img
 
@@ -208,16 +136,53 @@ def png_bytes(img):
     return bytes(data)
 
 
-def render(outdir):
+def intro_frame(i):
+    # The leading edge of the stroke is the bright head, so the draw-in flows into the loop.
+    if i < DRAW:
+        return frame(_ease(i / DRAW), _ease((i - 14) / 14), _ease((i - 22) / 12), 0.0)
+    return frame(1, 1, _ease((i - 22) / 12), 0.0, head=(i - DRAW) / LOOP)
+
+
+def loop_frame(i):
+    # Starts where the intro stopped (head already 6 frames past the crossing).
+    return frame(1, 1, 1, i / LOOP, head=((i + INTRO - DRAW) / LOOP) % 1)
+
+
+def render_splash_art(outdir, logo):
+    """logo.png (2x, transparent) and logo-geometry.js: what Splash.qml needs for the orbit."""
     from PyQt6.QtGui import QColor, QImage, QPainter
+    pad, width = 40, 1200   # 2x px
+    lw, lh = logo.logo_size(width)
+    iw, ih = int(lw + 2 * pad), int(lh + 2 * pad)
+    img = QImage(iw, ih, QImage.Format.Format_ARGB32)
+    img.fill(QColor(0, 0, 0, 0))
+    p = QPainter(img)
+    p.setRenderHints(QPainter.RenderHint.Antialiasing | QPainter.RenderHint.TextAntialiasing)
+    logo.draw_logo(p, pad, pad, width)
+    p.end()
+    img.save(str(outdir / 'logo.png'))
+    # Geometry in logical px (the image is shown at half size) for the QML PathAnimation.
+    left, top, w, h = logo.infinity_box(pad / 2, pad / 2, width / 2)
+    scaled = logo.infinity_centerline(pad / 2, pad / 2, width / 2)
+    (outdir / 'logo-geometry.js').write_text(
+        '// Generated by render_bootanim.py: infinity position inside logo.png (logical px).\n'
+        '.pragma library\n'
+        f'var imageWidth = {iw / 2:.1f}, imageHeight = {ih / 2:.1f};\n'
+        f'var infinityWidth = {w:.1f}, infinityHeight = {h:.1f}, infinityLeft = {left:.1f}, '
+        f'infinityTop = {top:.1f};\n'
+        f'var path = "{scaled}";\n', encoding='utf-8')
+
+
+def render(outdir):
+    from PyQt6.QtGui import QImage, QPainter
     outdir = Path(outdir)
     outdir.mkdir(parents=True, exist_ok=True)
+    logo = _logo()
     entries = [('desc.txt', f'{W} {H} {FPS}\np 1 0 part0\np 0 0 part1\n'.encode())]
-    for i in range(INTRO):   # stroke reveal ~1 s, then wordmark and bar fade in
-        img = frame(_ease(i / 30), _ease((i - 26) / 18), _ease((i - 34) / 14), None)
-        entries.append((f'part0/{i:05d}.png', png_bytes(img)))
+    for i in range(INTRO):
+        entries.append((f'part0/{i:05d}.png', png_bytes(intro_frame(i))))
     for i in range(LOOP):
-        entries.append((f'part1/{i:05d}.png', png_bytes(frame(1, 1, 1, i / LOOP))))
+        entries.append((f'part1/{i:05d}.png', png_bytes(loop_frame(i))))
     with zipfile.ZipFile(outdir / 'bootanimation.zip', 'w', zipfile.ZIP_STORED) as zf:
         for name, data in entries:   # fixed order and date: reproducible output
             info = zipfile.ZipInfo(name, ZIP_DATE)
@@ -226,26 +191,12 @@ def render(outdir):
             info.create_system = 3   # default depends on the host OS
             zf.writestr(info, data)
 
-    def transparent(w, h, paint):   # 2x PNGs for the KSplash QML
-        img = QImage(w, h, QImage.Format.Format_ARGB32)
-        img.fill(QColor(0, 0, 0, 0))
-        p = QPainter(img)
-        p.setRenderHints(QPainter.RenderHint.Antialiasing | QPainter.RenderHint.TextAntialiasing)
-        paint(p)
-        p.end()
-        return img
-
-    def emblem(p):
-        p.scale(1.5, 1.5)   # 400 box -> 600 px (= 300 logical px at 2x)
-        draw_emblem(p, 1)
-    transparent(600, 600, emblem).save(str(outdir / 'emblem.png'))
-    transparent(600, 180, lambda p: draw_wordmark(p, 600, 180)).save(str(outdir / 'wordmark.png'))
+    render_splash_art(outdir, logo)
 
     sheet = QImage(W * 3 // 2, H // 2, QImage.Format.Format_RGB32)
     p = QPainter(sheet)
     p.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform)
-    for n, img in enumerate((frame(_ease(14 / 30), 0, 0, None), frame(1, 1, 1, 0.0),
-                             frame(1, 1, 1, 0.45))):
+    for n, img in enumerate((intro_frame(14), intro_frame(DRAW + 3), loop_frame(25))):
         p.drawImage(n * W // 2, 0, img.scaled(W // 2, H // 2))
     p.end()
     sheet.save(str(outdir / 'preview.png'))

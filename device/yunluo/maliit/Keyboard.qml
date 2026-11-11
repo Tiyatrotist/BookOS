@@ -64,7 +64,7 @@ Item {
             y: 0
             width: parent.width
             height: canvas.height
-            color: "#14161b"
+            color: "#0a1128"
 
             onXChanged: fullScreenItem.reportKeyboardVisibleRect();
             onYChanged: fullScreenItem.reportKeyboardVisibleRect();
@@ -76,9 +76,9 @@ Item {
                 id: strip
                 width: parent.width
                 height: fullScreenItem.stripH
-                color: "#1a1e25"
+                color: "#111a38"
 
-                Rectangle { width: parent.width; height: 1; color: "#2a303a" }
+                Rectangle { width: parent.width; height: 1; color: "#1f2a4a" }
 
                 Row {
                     id: leftKeys
@@ -183,7 +183,7 @@ Item {
                                 fireOnPress: kd.t === "hk"
                                 labelSize: kd.t === "char" ? 30 : kd.t === "space" ? 18 : 20
                                 labelWeight: kd.t === "char" ? Font.Normal : Font.Medium
-                                labelColor: kd.t === "space" ? "#a9b0be" : "#eef1f6"
+                                labelColor: kd.t === "space" ? "#aab3c8" : "#f1f3f5"
                                 onTouched: fullScreenItem.keyDown(kd, bk, rowItem.rowIndex)
                                 onLifted: fullScreenItem.keyUp(kd)
                                 onActivated: fullScreenItem.act(kd)
@@ -199,14 +199,14 @@ Item {
                 width: 84
                 height: 96
                 radius: 12
-                color: "#444a58"
+                color: "#3a4770"
                 visible: false
                 z: 20
                 property string text: ""
                 Text {
                     anchors.centerIn: parent
                     text: bubble.text
-                    color: "#eef1f6"
+                    color: "#f1f3f5"
                     font.family: "Noto Sans"
                     font.pixelSize: 40
                 }

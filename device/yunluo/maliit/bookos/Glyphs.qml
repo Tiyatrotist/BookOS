@@ -5,7 +5,7 @@ import QtQuick 2.15
 Item {
     id: g
     property string kind: ""
-    property color color: "#eef1f6"
+    property color color: "#f1f3f5"
     property bool filled: false
     property bool painted: false
     width: 28
