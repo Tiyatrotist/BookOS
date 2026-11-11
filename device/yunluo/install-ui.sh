@@ -131,7 +131,7 @@ install -m 0755 "$SOURCE/lib/bookos-mtk-pq-bypass" \
 # sudoers or sshd policy: only bookos-harden-sudo and bookos-harden-ssh do.
 install -d -o root -g root -m 0755 /usr/local/libexec/bookos \
     /usr/local/libexec/bookos/android /usr/local/share/bookos/hardening
-install -o root -g root -m 0755 "$SOURCE/libexec/bookos-panel-restore" \
+install -o root -g root -m 0755 "$SOURCE/libexec/bookos-panel-restore" "$SOURCE/libexec/bookos-osk-udev" \
     "$SOURCE/libexec/bookos-power-helper" /usr/local/libexec/bookos/
 install -o root -g root -m 0755 "$SOURCE/bookos-backlight.sh" \
     "$SOURCE/bookos-power.sh" /usr/local/libexec/bookos/android/
@@ -217,10 +217,16 @@ install -Dm 0644 \
 # rule, including the narrow NetworkManager allowlist above.
 chown root:polkitd /etc/polkit-1/rules.d
 chmod 0750 /etc/polkit-1/rules.d
-# Skip splash effects on the software-rendered desktop. Change only these
-# keys; preserve unrelated user settings and retain the original in BACKUP.
-runuser -u bookos -- /usr/bin/kwriteconfig6 --file ksplashrc --group KSplash --key Engine none
-runuser -u bookos -- /usr/bin/kwriteconfig6 --file ksplashrc --group KSplash --key Theme None
+# Use the light BookOS splash (static images, one animator) when bootanim
+# installed it; otherwise skip KSplash on the software-rendered desktop.
+# Change only these keys; the original is retained in BACKUP.
+if [ -f /usr/share/plasma/look-and-feel/org.bookos.splash/contents/splash/Splash.qml ]; then
+    KSPLASH_ENGINE=KSplashQML; KSPLASH_THEME=org.bookos.splash
+else
+    KSPLASH_ENGINE=none; KSPLASH_THEME=None
+fi
+runuser -u bookos -- /usr/bin/kwriteconfig6 --file ksplashrc --group KSplash --key Engine "$KSPLASH_ENGINE"
+runuser -u bookos -- /usr/bin/kwriteconfig6 --file ksplashrc --group KSplash --key Theme "$KSPLASH_THEME"
 runuser -u bookos -- /usr/bin/kwriteconfig6 --file kwinrc --group Compositing --key Enabled false
 # Select Debian's real Wayland input-method server. KWin launches this desktop
 # entry on its private input-method socket; the Qt Virtual Keyboard plugin by

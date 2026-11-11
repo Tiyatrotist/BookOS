@@ -104,6 +104,14 @@ class WrapperTests(unittest.TestCase):
         self.assertIn('STDIN:echo android-helper', ok.stdout)
         self.assertEqual(self.run_wrapper('bookos-panel-restore', 'x').returncode, 64)
 
+    def test_osk_udev_refuses_arguments_and_missing_device(self):
+        self.assertEqual(self.run_wrapper('bookos-osk-udev', 'x').returncode, 64)
+        text = (DEVICE / 'libexec' / 'bookos-osk-udev').read_text()
+        self.assertIn('= "BookOS OSK" ]', text)
+        self.assertNotIn('ID_INPUT_TOUCHSCREEN', text)
+        self.assertIn('/usr/local/libexec/bookos/bookos-osk-udev ""',
+                      (DEVICE / 'rootfs-overlay/etc/sudoers.d/bookos').read_text())
+
     def test_power_helper_validation(self):
         boot = '0123abcd-4567-89ab-cdef-0123456789ab'
         ok = self.run_wrapper('bookos-power-helper', 'check', boot)

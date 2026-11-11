@@ -1,0 +1,32 @@
+#!/bin/sh
+# Root wrapper (sudoers: no arguments allowed): publish the on-screen keyboard's
+# uinput device to libinput. Android runs no udevd, so KWin's libinput ignores
+# any input device without a /run/udev/data record (see
+# bookos-prepare-wayland-input.py). Only a device named exactly "BookOS OSK"
+# gets a plain keyboard record; the desktop user can already inject keys
+# through /dev/uinput, so this grants nothing new.
+set -eu
+PATH=/usr/sbin:/usr/bin:/sbin:/bin
+[ "$#" -eq 0 ] || { echo "usage: bookos-osk-udev (no arguments)" >&2; exit 64; }
+[ "$(id -u)" = 0 ] || { echo "bookos-osk-udev must run as root" >&2; exit 77; }
+DB=/run/udev/data
+FOUND=
+for NAME in /sys/class/input/input*/name; do
+    [ "$(cat "$NAME" 2>/dev/null)" = "BookOS OSK" ] || continue
+    for EV in "${NAME%/name}"/event*; do
+        [ -e "$EV/dev" ] || continue
+        DEV=$(cat "$EV/dev")
+        case "$DEV" in 13:[0-9]|13:[0-9][0-9]|13:[0-9][0-9][0-9]) ;; *) continue ;; esac
+        NODE=/dev/input/$(basename "$EV")
+        [ -c "$NODE" ] || continue
+        mkdir -p "$DB"
+        TMP="$DB/c$DEV.tmp.$$"
+        printf 'I:%s\nE:ID_INPUT=1\nE:ID_INPUT_KEY=1\nE:ID_INPUT_KEYBOARD=1\nE:ID_SEAT=seat0\nG:seat\nQ:seat\nV:1\n' \
+            "$(cut -d' ' -f1 /proc/uptime | tr -d .)0000" > "$TMP"
+        chmod 0644 "$TMP"
+        mv -f "$TMP" "$DB/c$DEV"
+        echo "BookOS OSK published to libinput: $NODE ($DEV)"
+        FOUND=1
+    done
+done
+[ -n "$FOUND" ] || { echo "BookOS OSK uinput device not found" >&2; exit 1; }

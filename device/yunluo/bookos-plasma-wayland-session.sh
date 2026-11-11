@@ -54,6 +54,14 @@ OSK_KEYS_PID=
 if [ -f "$OSK_KEYS" ]; then
     /usr/bin/python3 -I "$OSK_KEYS" >>/tmp/bookos-osk-keys.log 2>&1 &
     OSK_KEYS_PID=$!
+    # No udevd and no hotplug here: the device must be published before KWin
+    # enumerates input, or KWin never sees it.
+    i=0
+    while [ "$i" -lt 30 ] && ! grep -qx 'BookOS OSK' /sys/class/input/input*/name 2>/dev/null; do
+        sleep 0.1; i=$((i + 1))
+    done
+    sudo -n /usr/local/libexec/bookos/bookos-osk-udev >>/tmp/bookos-osk-keys.log 2>&1 || \
+        echo "BookOS OSK not published to libinput; Esc/Tab/Ctrl keys will not work" >>/tmp/bookos-osk-keys.log
 fi
 startplasma-wayland &
 PLASMA_PID=$!
