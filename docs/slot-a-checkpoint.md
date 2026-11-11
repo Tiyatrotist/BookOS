@@ -135,3 +135,22 @@ rehearsed (an adb-replaced start script with logging only):
    `slot-successful:a=yes` in fastboot, and a probe file that **survives** the
    reboot to B.
 5. Put the original start script back (from B) and verify its checksum.
+
+## Xiaomi BootMonitor (found 2026-11-11)
+
+HyperOS runs `mqsasd` (`/system_ext/etc/init/init.miui.ext.rc`), whose
+BootMonitor waits for `sys.boot_completed`. Only system_server sets it, and
+BookOS stops zygote, so it never came. BootMonitor then:
+
+- reboots the device about 1200 s after boot (`BootMonitor: Wait boot completed
+  timeout, so reboot system!`), which gave the ~20 min reboot loop;
+- counts unfinished boots in `/mnt/rescue/boot_flag`, and after 5 it reboots into
+  recovery with `BootFailure --reason=BootMonitor` (`bm_rcy_5_*` in
+  `/mnt/rescue/mqsas/UnhealthyBootLog`). Recovery waits 120 s for a key and boots
+  again. An older RescueParty entry asked recovery for `--prompt_and_wipe_data`,
+  so these prompts must not be answered on the device.
+
+`bookos-gui.sh` now sets `sys.boot_completed=1` once the desktop is ready, after
+the checkpoint commit. BootMonitor logs `Boot successfully, so BootMonitor
+exiting.`, removes `boot_flag` and sets `sys.boot_monitor_completed=1`. If the
+desktop never comes up, the watchdog stays in place as the fallback.

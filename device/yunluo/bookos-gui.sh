@@ -236,6 +236,19 @@ if grep -Eq '^[^ ]+ /data f2fs [^ ]*checkpoint=disable' /proc/mounts; then
     fi
 fi
 
+# Xiaomi's mqsasd BootMonitor waits for sys.boot_completed, which only
+# system_server sets, and zygote is stopped. Without it, BootMonitor reboots
+# the device 20 min after boot, and after 5 such boots it sends the device to
+# recovery ("BootFailure"). Tell it this boot is healthy. If the desktop never
+# gets here, that watchdog is left in place as the fallback.
+if [ "$(getprop sys.boot_completed)" != 1 ]; then
+    if setprop sys.boot_completed 1; then
+        echo "BookOS boot marked completed for BootMonitor"
+    else
+        echo "BookOS could not set sys.boot_completed; BootMonitor will reboot in 20 min"
+    fi
+fi
+
 {
     echo "status=ready"
     echo "boot_committed=$BOOT_COMMIT"
