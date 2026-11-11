@@ -132,7 +132,10 @@ install -m 0755 "$SOURCE/lib/bookos-mtk-pq-bypass" \
 install -d -o root -g root -m 0755 /usr/local/libexec/bookos \
     /usr/local/libexec/bookos/android /usr/local/share/bookos/hardening
 install -o root -g root -m 0755 "$SOURCE/libexec/bookos-panel-restore" "$SOURCE/libexec/bookos-osk-udev" \
-    "$SOURCE/libexec/bookos-power-helper" /usr/local/libexec/bookos/
+    "$SOURCE/libexec/bookos-power-helper" "$SOURCE/libexec/bookos-sysinfo" \
+    /usr/local/libexec/bookos/
+# The management CLI (`bookos durum|doktor|...`), python3 stdlib only.
+install -o root -g root -m 0755 "$SOURCE/bookos-cli.py" /usr/local/bin/bookos
 install -o root -g root -m 0755 "$SOURCE/bookos-backlight.sh" \
     "$SOURCE/bookos-power.sh" /usr/local/libexec/bookos/android/
 install -o root -g root -m 0755 "$SOURCE/hardening/bookos-harden-sudo" \
@@ -160,6 +163,8 @@ install -Dm 0644 "$SOURCE/audio/volume-prime.wav" \
 /bin/sh "$SOURCE/plymouth/install.sh"
 # Cosmetic only: a boot-animation failure must not abort the UI install.
 /bin/sh "$SOURCE/bootanim/install.sh" || echo "WARNING: bootanim install failed, continuing" >&2
+# Cosmetic only, like the boot animation: colour schemes, wallpaper, Look-and-Feel.
+/bin/sh "$SOURCE/brand/install.sh" || echo "WARNING: brand install failed, continuing" >&2
 install -m 0755 "$SOURCE/bookos-plasma-session.sh" /usr/local/bin/bookos-plasma-session
 install -m 0755 "$SOURCE/bookos-plasma-wayland-session.sh" \
     /usr/local/bin/bookos-plasma-wayland-session
@@ -296,6 +301,30 @@ if [ ! -e "$NETWORK_SCRIPT" ]; then
 elif ! cmp -s "$NETWORK_SCRIPT" "$SOURCE/bookos-network.sh"; then
     echo "Note: deployed bookos-network.sh differs from the bundle and was kept;"
     echo "      review the diff and update it deliberately after a tested reboot."
+fi
+# Stamp the real build version (VERSION, and PRETTY_NAME when the brand package
+# already wrote one). NAME and CODENAME are left alone.
+if [ -f "$SOURCE/VERSION" ]; then
+    STAMP=$(cat "$SOURCE/VERSION")
+    case "$STAMP" in
+        ""|*[!A-Za-z0-9._+~-]*) echo "refusing: malformed bundle VERSION" >&2; exit 78 ;;
+    esac
+    if [ -f /etc/bookos-release ]; then
+        cp -p /etc/bookos-release "$BACKUP/bookos-release"
+    else
+        printf '%s\n' NAME=BookOS CODENAME=Fusion >/etc/bookos-release
+    fi
+    REL_TMP=$(mktemp /etc/.bookos-release.XXXXXX)
+    # brand/install.sh ran earlier with the old VERSION: refresh PRETTY_NAME too.
+    HAD_PRETTY=0
+    ! grep -q '^PRETTY_NAME=' /etc/bookos-release || HAD_PRETTY=1
+    {
+        grep -Ev '^(VERSION|PRETTY_NAME)=' /etc/bookos-release || true
+        echo "VERSION=$STAMP"
+        if [ "$HAD_PRETTY" = 1 ]; then echo "PRETTY_NAME=\"BookOS $STAMP (Debian 13 tabanlı)\""; fi
+    } >"$REL_TMP"
+    chmod 0644 "$REL_TMP"
+    mv -f "$REL_TMP" /etc/bookos-release
 fi
 python3 -m py_compile /usr/local/lib/bookos/*.py
 echo "BookOS UI installed. Backup: $BACKUP"

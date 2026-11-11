@@ -1,0 +1,16 @@
+#!/bin/sh
+# Root wrapper (sudoers: no arguments allowed): print a fixed set of Android
+# properties as key=value for `bookos durum`. Property names are hardcoded here
+# so the desktop user cannot make root query anything else.
+set -eu
+PATH=/usr/sbin:/usr/bin:/sbin:/bin
+[ "$#" -eq 0 ] || { echo "usage: bookos-sysinfo (no arguments)" >&2; exit 64; }
+[ "$(id -u)" = 0 ] || { echo "bookos-sysinfo must run as root" >&2; exit 77; }
+GETPROP="/usr/sbin/chroot /proc/1/root /system/bin/getprop"
+# Values are single-line by construction; tr keeps a hostile value from
+# injecting extra keys.
+p() { printf '%s=%s\n' "$1" "$($GETPROP "$2" | tr -d '\n\r')"; }
+p slot ro.boot.slot_suffix
+p boot_completed sys.boot_completed
+p checkpoint_committed vold.checkpoint_committed
+p device ro.product.vendor.device

@@ -4,5 +4,6 @@
 Cmnd_Alias BOOKOS_UI = /usr/local/libexec/bookos/bookos-panel-restore "", \
                        /usr/local/libexec/bookos/bookos-osk-udev "", \
                        /usr/local/libexec/bookos/bookos-power-helper, \
+                       /usr/local/libexec/bookos/bookos-sysinfo "", \
                        /usr/local/sbin/bookos-mtk-pq-bypass neutral
 bookos ALL=(root) NOPASSWD: BOOKOS_UI

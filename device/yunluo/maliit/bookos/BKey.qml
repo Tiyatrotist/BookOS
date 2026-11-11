@@ -29,13 +29,13 @@ Item {
         anchors.margins: key.inset
         radius: 10
         color: key.pressed ? "#4b5463"
-             : (key.latched || key.tone === "accent") ? "#3d7bff"
+             : (key.latched || key.tone === "accent") ? "#4cc9f0"
              : key.tone === "special" ? "#3e4350" : "#2f333d"
     }
     Text {
         visible: key.hint !== ""
         text: key.hint
-        color: "#8a91a0"
+        color: "#a9b0be"
         font.family: "Noto Sans"
         font.pixelSize: 13
         anchors.top: parent.top
@@ -47,7 +47,7 @@ Item {
         visible: key.glyph === ""
         anchors.centerIn: parent
         text: key.label
-        color: (key.latched || key.tone === "accent") ? "#ffffff" : key.labelColor
+        color: (key.latched || key.tone === "accent") ? "#0b0d11" : key.labelColor
         font.family: "Noto Sans"
         font.pixelSize: key.labelSize
         font.weight: key.labelWeight
@@ -57,7 +57,7 @@ Item {
         anchors.centerIn: parent
         kind: key.glyph
         filled: key.locked || key.latched
-        color: (key.latched || key.tone === "accent") ? "#ffffff" : "#eef1f6"
+        color: (key.latched || key.tone === "accent") ? "#0b0d11" : "#eef1f6"
         width: 28
         height: 28
     }
@@ -65,7 +65,7 @@ Item {
         visible: key.locked
         width: 18
         height: 3
-        color: "#ffffff"
+        color: "#0b0d11"
         anchors.horizontalCenter: parent.horizontalCenter
         anchors.bottom: parent.bottom
         anchors.bottomMargin: key.inset + 6

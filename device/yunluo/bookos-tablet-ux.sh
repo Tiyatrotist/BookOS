@@ -15,10 +15,15 @@ CHANGED=0
 
 log() { echo "bookos-tablet-ux: $*" >&2; }
 
-# Offline backups are named <timestamp>-<pid>; the one-time panel backup is s-<...>.
-newest() { ls -1 "$ROOT" 2>/dev/null | grep -v '^s-' | sort | tail -n 1; }
+# Offline backups are named <timestamp>-<pid>; the one-time panel backup is s-<...>,
+# the brand backup b-<...>.
+newest() { ls -1 "$ROOT" 2>/dev/null | grep -v '^[sb]-' | sort | tail -n 1; }
 newest_session() { ls -1 "$ROOT" 2>/dev/null | grep '^s-' | sort | tail -n 1; }
+newest_brand() { ls -1 "$ROOT" 2>/dev/null | grep '^b-' | sort | tail -n 1; }
 SESSION_MARK=$DATA/bookos/ux-session-v2
+BRAND_MARK=$DATA/bookos/brand-v1
+SCHEME=${BOOKOS_BRAND_SCHEME:-/usr/share/color-schemes/BookOSDark.colors}
+WALLPAPER=${BOOKOS_BRAND_WALLPAPER:-/usr/share/wallpapers/org.bookos.wallpaper}
 
 in_manifest() {
     while read -r _ p; do
@@ -107,19 +112,49 @@ offline() {
     log "offline settings applied (changed=$CHANGED)${BK:+, backup $BK}"
 }
 
+# plasmashell can take a while on this tablet: wait for its D-Bus service.
+wait_plasmashell() {
+    i=0
+    while ! qdbus6 org.kde.plasmashell /PlasmaShell >/dev/null 2>&1; do
+        i=$((i + 1))
+        if [ "$i" -ge 90 ]; then log "plasmashell not on D-Bus after 90 s, skipping"; return 1; fi
+        sleep 1
+    done
+}
+
+# Once per user: dark colour scheme, BookOS icon theme and wallpaper. The panel
+# layout is not touched. Only a colour-scheme success sets the marker, so a
+# missing package (brand not installed yet) is retried next session.
+brand_session() {
+    if [ -f "$BRAND_MARK" ]; then return 0; fi
+    if [ ! -f "$SCHEME" ] || ! command -v plasma-apply-colorscheme >/dev/null 2>&1; then
+        log "brand scheme or plasma-apply-colorscheme missing, skipping"; return 0
+    fi
+    if command -v qdbus6 >/dev/null 2>&1; then wait_plasmashell || return 0; fi
+    BK=$ROOT/b-$(date -u +%Y%m%dT%H%M%SZ)-$$
+    mkdir -p "$BK"; : > "$BK/manifest"
+    add_backup "$CFG/kdeglobals" missing-ok
+    add_backup "$APPLETS"
+    if plasma-apply-colorscheme BookOSDark >/dev/null 2>&1; then
+        kwriteconfig6 --file kdeglobals --group Icons --key Theme breeze-dark || log "icon theme not set"
+        if [ -d "$WALLPAPER" ] && command -v plasma-apply-wallpaperimage >/dev/null 2>&1; then
+            # Unverified that the tool takes a package dir; fall back to the dark image.
+            plasma-apply-wallpaperimage "$WALLPAPER" >/dev/null 2>&1                 || plasma-apply-wallpaperimage "$WALLPAPER/contents/images_dark/1600x960.png" >/dev/null 2>&1                 || log "wallpaper apply failed"
+        fi
+        mkdir -p "$(dirname "$BRAND_MARK")"; : > "$BRAND_MARK"
+        log "brand applied"
+    else
+        log "plasma-apply-colorscheme failed, will retry next session"
+    fi
+}
+
 session() {
     if ! command -v qdbus6 >/dev/null 2>&1; then
         log "qdbus6 missing, skipping session part"; return 0
     fi
     # Applied once, so later panel changes made by the user are kept.
     if [ -f "$SESSION_MARK" ]; then log "panel layout already applied"; return 0; fi
-    # plasmashell can take a while on this tablet: wait for its D-Bus service.
-    i=0
-    while ! qdbus6 org.kde.plasmashell /PlasmaShell >/dev/null 2>&1; do
-        i=$((i + 1))
-        if [ "$i" -ge 90 ]; then log "plasmashell not on D-Bus after 90 s, skipping"; return 0; fi
-        sleep 1
-    done
+    wait_plasmashell || return 0
     # Plasma rewrites the applets file itself; keep a best-effort copy of the
     # pre-change layout in its own backup.
     if [ -f "$APPLETS" ]; then
@@ -160,17 +195,18 @@ restore_dir() {
 
 # Restores whole files: changes made to them after the backup are lost too.
 rollback() {
-    last=$(newest); last_s=$(newest_session)
-    if [ -z "$last" ] && [ -z "$last_s" ]; then log "no backup found"; exit 1; fi
+    last=$(newest); last_s=$(newest_session); last_b=$(newest_brand)
+    if [ -z "$last" ] && [ -z "$last_s" ] && [ -z "$last_b" ]; then log "no backup found"; exit 1; fi
     [ -z "$last" ] || restore_dir "$ROOT/$last"
     [ -z "$last_s" ] || restore_dir "$ROOT/$last_s"
-    rm -f "$SESSION_MARK"
+    [ -z "$last_b" ] || restore_dir "$ROOT/$last_b"
+    rm -f "$SESSION_MARK" "$BRAND_MARK"
     reload_kwin
 }
 
 case "${1:-}" in
     "") offline ;;
-    --session) session ;;
+    --session) session; brand_session ;;
     --rollback) rollback ;;
     *) echo "usage: $0 [--session|--rollback]" >&2; exit 2 ;;
 esac

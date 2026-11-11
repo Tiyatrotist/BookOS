@@ -5,7 +5,7 @@ import QtQuick
 
 Rectangle {
     id: root
-    color: "black"
+    color: "#000000"
 
     property int stage
 

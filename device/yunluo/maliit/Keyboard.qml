@@ -183,7 +183,7 @@ Item {
                                 fireOnPress: kd.t === "hk"
                                 labelSize: kd.t === "char" ? 30 : kd.t === "space" ? 18 : 20
                                 labelWeight: kd.t === "char" ? Font.Normal : Font.Medium
-                                labelColor: kd.t === "space" ? "#8a91a0" : "#eef1f6"
+                                labelColor: kd.t === "space" ? "#a9b0be" : "#eef1f6"
                                 onTouched: fullScreenItem.keyDown(kd, bk, rowItem.rowIndex)
                                 onLifted: fullScreenItem.keyUp(kd)
                                 onActivated: fullScreenItem.act(kd)

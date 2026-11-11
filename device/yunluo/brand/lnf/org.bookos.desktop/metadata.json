@@ -1,0 +1,12 @@
+{
+    "KPackageStructure": "Plasma/LookAndFeel",
+    "KPlugin": {
+        "Authors": [{"Name": "BookOS"}],
+        "Description": "BookOS masaüstü görünümü",
+        "Id": "org.bookos.desktop",
+        "License": "GPL-2.0-or-later",
+        "Name": "BookOS",
+        "Name[tr]": "BookOS",
+        "Version": "1.0"
+    }
+}

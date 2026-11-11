@@ -1,0 +1,17 @@
+[kdeglobals][General]
+ColorScheme=BookOSDark
+
+[kdeglobals][KDE]
+widgetStyle=Breeze
+
+[kdeglobals][Icons]
+Theme=breeze-dark
+
+[plasmarc][Theme]
+name=default
+
+[Wallpaper]
+Image=org.bookos.wallpaper
+
+[KSplash]
+Theme=org.bookos.splash

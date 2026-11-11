@@ -7,6 +7,7 @@ import io
 import os
 from pathlib import Path
 import re
+import subprocess
 import tarfile
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -31,6 +32,29 @@ def device_serial(root=ROOT):
             'missing or malformed device serial; set BOOKOS_DEVICE_SERIAL or '
             'create config/device.local.conf from config/device.local.conf.example')
     return serial
+
+
+def build_version(root=ROOT):
+    """Version stamp installed as VERSION in /etc/bookos-release.
+
+    git describe plus the commit date (not the wall clock) keeps the bundle
+    byte-identical for one commit. BOOKOS_VERSION overrides; 'unknown' without git.
+    """
+    forced = os.environ.get('BOOKOS_VERSION', '').strip()
+    if forced:
+        version = forced
+    else:
+        def git(*args):
+            return subprocess.run(['git', '-C', str(root), *args], capture_output=True,
+                                  text=True, check=True).stdout.strip()
+        try:
+            version = f"{git('describe', '--always', '--dirty')}-{git('log', '-1', '--format=%cd', '--date=format:%Y%m%d')}"
+        except (OSError, subprocess.CalledProcessError):
+            version = 'unknown'
+    # The value lands in a shell-sourced key=value file: keep it inert.
+    if not re.fullmatch(r'[A-Za-z0-9._+~-]{1,64}', version):
+        raise SystemExit(f'refusing odd version string {version!r}')
+    return version
 
 
 # Bundle path -> (artefact under the repo root, script that produces it).
@@ -58,6 +82,7 @@ def package(destination, root=ROOT):
         if not path.is_file():
             raise SystemExit(f'missing {artefact}; run {builder} first')
         files[name] = path.read_bytes()
+    files['VERSION'] = (build_version(root) + '\n').encode()
     files['device-serial'] = (device_serial(root) + '\n').encode()
     files['SHA256SUMS'] = ''.join(
         f'{hashlib.sha256(data).hexdigest()}  {name}\n'

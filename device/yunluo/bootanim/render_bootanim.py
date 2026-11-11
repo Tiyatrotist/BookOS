@@ -125,7 +125,9 @@ def draw_emblem(p, reveal, glow=0.0, shine=None):
     # Page lines and the spark above the spine appear once the outline is done.
     fade = _ease((reveal - 0.85) / 0.15)
     if fade > 0:
-        pen = QPen(QColor(200, 208, 216, int(150 * fade)), 7)
+        lines = QColor('#a9b0be')
+        lines.setAlpha(int(150 * fade))
+        pen = QPen(lines, 7)
         pen.setCapStyle(Qt.PenCapStyle.RoundCap)
         p.setPen(pen)
         for s in (-1, 1):
@@ -147,7 +149,7 @@ def draw_wordmark(p, w, h, alpha=1.0):
     p.setFont(font)
     fm = QFontMetricsF(font)
     x = (w - fm.horizontalAdvance('BookOS')) / 2
-    for text, color in (('Book', QColor(240, 244, 248)), ('OS', QColor(CYAN))):
+    for text, color in (('Book', QColor('#eef1f6')), ('OS', QColor(CYAN))):
         color.setAlphaF(alpha)
         p.setPen(color)
         adv = fm.horizontalAdvance(text)
