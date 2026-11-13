@@ -133,11 +133,17 @@ install -d -o root -g root -m 0755 /usr/local/libexec/bookos \
     /usr/local/libexec/bookos/android /usr/local/share/bookos/hardening
 install -o root -g root -m 0755 "$SOURCE/libexec/bookos-panel-restore" "$SOURCE/libexec/bookos-osk-udev" \
     "$SOURCE/libexec/bookos-power-helper" "$SOURCE/libexec/bookos-sysinfo" \
-    /usr/local/libexec/bookos/
+    "$SOURCE/libexec/bookos-switch" /usr/local/libexec/bookos/
 # The management CLI (`bookos durum|doktor|...`), python3 stdlib only.
 install -o root -g root -m 0755 "$SOURCE/bookos-cli.py" /usr/local/bin/bookos
 install -o root -g root -m 0755 "$SOURCE/bookos-backlight.sh" \
-    "$SOURCE/bookos-power.sh" /usr/local/libexec/bookos/android/
+    "$SOURCE/bookos-power.sh" "$SOURCE/bookos-gui.sh" "$SOURCE/bookos-network.sh" \
+    "$SOURCE/switch/common.sh" "$SOURCE/switch/android_mode.sh" "$SOURCE/switch/linux_mode.sh" \
+    /usr/local/libexec/bookos/android/
+# Android <-> Linux live switch: chord daemon (started by bookos-start.sh) and launcher.
+install -o root -g root -m 0755 "$SOURCE/switch/bookos-switchd.py" /usr/local/sbin/bookos-switchd
+install -Dm 0644 "$SOURCE/rootfs-overlay/usr/share/applications/bookos-android-gec.desktop" \
+    /usr/share/applications/bookos-android-gec.desktop
 install -o root -g root -m 0755 "$SOURCE/hardening/bookos-harden-sudo" \
     "$SOURCE/hardening/bookos-harden-ssh" "$SOURCE/hardening/bookos-add-admin" \
     /usr/local/sbin/

@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Android'e Geç
+Name[tr]=Android'e Geç
+Comment=Tableti yeniden başlatmadan Android'e geçer
+Exec=sh -c "kdialog --title 'Android Geçişi' --yesno 'Masaüstü kapanacak ve Android açılacak. Kaydedilmemiş işleriniz kaybolur. Devam edilsin mi?' && sudo -n /usr/local/libexec/bookos/bookos-switch android"
+Icon=smartphone
+Terminal=false
+Categories=System;

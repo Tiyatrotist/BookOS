@@ -100,6 +100,12 @@ if [ "$SSH_STATUS" = started ] && { [ ! -s "$ROOTFS_MOUNT/run/sshd-bookos.pid" ]
         -o PidFile=/run/sshd-bookos.pid \
         -o PermitRootLogin=no || SSH_STATUS=sshd-failed
 fi
+# Volume Up + Down chord daemon for the Android <-> Linux switch. Started after
+# sshd so a bug in it can never cost the recovery path; failure is not fatal.
+if [ -x "$ROOTFS_MOUNT/usr/local/sbin/bookos-switchd" ]; then
+    chroot "$ROOTFS_MOUNT" /usr/bin/nohup /usr/local/sbin/bookos-switchd \
+        </dev/null >/dev/null 2>&1 &
+fi
 [ "$SSH_STATUS" = started ] || echo "BookOS SSH unavailable ($SSH_STATUS); continuing without it"
 
 {

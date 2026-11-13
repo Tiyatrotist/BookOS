@@ -94,6 +94,13 @@ done
 for PID in $(pgrep -f '/data/local/tmp/bookos-audio-route.sh' 2>/dev/null); do
     kill "$PID" 2>/dev/null || true
 done
+# Its trap restarts the audio services; wait for it so the new route cannot
+# race that restart (matters for a live switch, a no-op at boot).
+i=0
+while [ "$i" -lt 8 ] && [ -n "$(pgrep -f '/data/local/tmp/bookos-audio-route.sh' 2>/dev/null)" ]; do
+    i=$((i + 1))
+    sleep 1
+done
 sleep 2
 
 # /tmp persists in this chroot across device reboots. A stale X lock can

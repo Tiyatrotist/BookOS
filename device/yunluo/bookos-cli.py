@@ -27,6 +27,7 @@ LIBEXEC = '/usr/local/libexec/bookos'
 # Must mirror rootfs-overlay/etc/sudoers.d/bookos (checked by `bookos doktor`).
 PINNED_SUDO = ((LIBEXEC + '/bookos-panel-restore', ''), (LIBEXEC + '/bookos-osk-udev', ''),
                (LIBEXEC + '/bookos-power-helper', None), (LIBEXEC + '/bookos-sysinfo', ''),
+               (LIBEXEC + '/bookos-switch', 'android'), (LIBEXEC + '/bookos-switch', 'linux'),
                ('/usr/local/sbin/bookos-mtk-pq-bypass', 'neutral'))
 THEME_FILES = ('/usr/share/plasma/look-and-feel/org.bookos.splash/contents/splash/Splash.qml',
                '/etc/xdg/ksplashrc')
@@ -44,6 +45,7 @@ def paths(root=''):
         'uptime': '/proc/uptime', 'meminfo': '/proc/meminfo', 'loadavg': '/proc/loadavg',
         'proc': '/proc', 'power': '/sys/class/power_supply', 'thermal': '/sys/class/thermal',
         'net': '/sys/class/net', 'input': '/sys/class/input', 'udev': '/run/udev/data',
+        'switch_mode': '/run/bookos-mode', 'switch_result': '/run/bookos-switch.result',
         'android_data': '/mnt/android-data', 'tmp': '/tmp', 'rootfs': '/',
         'runtime_log': '/mnt/android-data/local/tmp/bookos-runtime.log',
         'gui_ready': '/mnt/android-data/local/tmp/bookos-gui.ready',
@@ -767,6 +769,8 @@ def build_parser():
     up.add_argument('sha256', help='paketin beklenen SHA-256 değeri')
     up.add_argument('--deneme', action='store_true', help='yalnızca doğrula ve aç, kurma')
     sub.add_parser('geri-al', parents=[common], help='son yedeği ve geri alma komutlarını göster')
+    gc = sub.add_parser('gecis', parents=[common], help='Android <-> Linux canlı geçiş')
+    gc.add_argument('hedef', choices=('android', 'linux', 'durum'), help='geçilecek mod veya durum')
     return ap
 
 
@@ -817,7 +821,33 @@ def main(argv=None, p=None, run=run_cmd, euid=None):
         else:
             lines = ['Yedek bulunamadı: ' + p['backups']]
         emit(args, info, lines)
+    elif cmd == 'gecis':
+        return switch_mode(args, p, run, euid)
     return 0
+
+
+def switch_state(p):
+    mode = (read_text(p['switch_mode']) or '').strip() or 'bilinmiyor'
+    result = (read_text(p['switch_result']) or '').strip().split(' ', 1)
+    return {'mode': mode, 'last_result': result[1] if len(result) > 1 else None,
+            'last_result_epoch': int(result[0]) if result[0].isdigit() else None}
+
+
+def switch_mode(args, p, run, euid):
+    """`bookos gecis android|linux|durum`; the root wrapper detaches and logs by itself."""
+    if args.hedef == 'durum':
+        s = switch_state(p)
+        emit(args, s, ['Mod: %s' % s['mode'], 'Son sonuç: %s' % (s['last_result'] or 'yok'),
+                       'Günlük: /mnt/android-data/local/tmp/bookos-switch.log'])
+        return 0
+    wrapper = LIBEXEC + '/bookos-switch'
+    cmd = [wrapper, args.hedef] if (os.geteuid() if euid is None else euid) == 0 \
+        else ['sudo', '-n', wrapper, args.hedef]
+    code, out = run(cmd, 30)
+    emit(args, {'started': code == 0, 'target': args.hedef},
+         [out.strip() or ('Geçiş başlatılamadı (çıkış %d)' % code),
+          'İlerleme için: bookos gecis durum'])
+    return 0 if code == 0 else EXIT_FAILED
 
 
 if __name__ == '__main__':

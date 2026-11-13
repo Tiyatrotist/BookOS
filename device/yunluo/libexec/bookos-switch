@@ -1,0 +1,104 @@
+#!/bin/sh
+# Root wrapper (sudoers: exactly "android" or "linux"): live switch between the
+# Android framework and the BookOS desktop. Runs detached so that killing the
+# desktop session (which may have called it) cannot kill the switch.
+# The Android-side scripts are fed on stdin from root-owned copies and run from
+# /dev (root-only tmpfs); no path is resolved through /data, which the desktop
+# uid can rename while it is Android's system uid. No partition, slot or
+# bootloader access of any kind.
+set -eu
+PATH=/usr/sbin:/usr/bin:/sbin:/bin
+CHROOT=/usr/sbin/chroot
+D=/usr/local/libexec/bookos/android
+MODE=/run/bookos-mode
+RESULT=/run/bookos-switch.result
+STARTS=/var/lib/bookos/switch-android-starts
+LOGDIR=/mnt/android-data/local/tmp
+usage() { echo "usage: bookos-switch android|linux" >&2; exit 64; }
+[ "$#" -eq 1 ] || usage
+case "$1" in android|linux) ;; *) usage ;; esac
+[ "$(id -u)" = 0 ] || { echo "bookos-switch must run as root" >&2; exit 77; }
+TARGET=$1
+
+if [ -z "${BOOKOS_SWITCH_FG:-}" ]; then
+    BOOKOS_SWITCH_FG=1 setsid -f "$0" "$TARGET" </dev/null >/dev/null 2>&1
+    echo "bookos-switch: $TARGET geçişi başlatıldı"
+    exit 0
+fi
+
+# The log lives in a dir the desktop uid could redirect: only trust the real path.
+LOG=$LOGDIR/bookos-switch.log
+[ "$(readlink -f "$LOGDIR")" = /mnt/android-data/local/tmp ] || LOG=/var/log/bookos-switch.log
+[ -L "$LOG" ] && rm -f "$LOG"
+[ "$(wc -c <"$LOG" 2>/dev/null || echo 0)" -gt 262144 ] && mv -f "$LOG" "$LOG.1"
+log() { printf '%s bookos-switch %s\n' "$(date '+%Y-%m-%dT%H:%M:%S%z')" "$*" >>"$LOG"; }
+result() { printf '%s %s\n' "$(date '+%s')" "$*" >"$RESULT"; log "$*"; }
+
+exec 9>/run/bookos-switch.lock
+flock -n 9 || { log "another switch is running; ignored $TARGET"; exit 75; }
+
+current() {
+    [ -s "$MODE" ] && { cat "$MODE"; return; }
+    pidof kwin_wayland >/dev/null 2>&1 && echo linux || echo android
+}
+# Android's stdin copy would let a child eat the script, so each script is
+# written to /dev first and then run by path. fd 9 (the lock) is closed for
+# children: long-lived ones (kwin, audio monitor) would otherwise hold it forever.
+run_android() {
+    cat "$@" | "$CHROOT" /proc/1/root /system/bin/sh -c \
+        'f=/dev/.bookos-sw.$$; umask 077; cat >"$f"; /system/bin/sh "$f" </dev/null; r=$?; rm -f "$f"; exit $r' \
+        sh >>"$LOG" 2>&1 9>&-
+}
+panel_restore() { "$CHROOT" /proc/1/root /system/bin/sh -s -- restore <"$D/bookos-backlight.sh" >>"$LOG" 2>&1 9>&- || true; }
+
+to_linux() {
+    rc=0
+    run_android "$D/common.sh" "$D/linux_mode.sh" || rc=$?
+    [ "$rc" -eq 47 ] || [ "$rc" -eq 4 ] && return "$rc"
+    run_android "$D/bookos-gui.sh" || rc=$?
+    # gui.sh exit 45 already restored Android itself.
+    [ "$rc" -eq 0 ] || return "$rc"
+    run_android "$D/bookos-network.sh" || log "network start returned $?"
+    /usr/bin/nohup /usr/local/sbin/bookos-start-bluetooth </dev/null >/dev/null 2>&1 9>&- &
+    return 0
+}
+
+[ "$(current)" = "$TARGET" ] && { result "already in $TARGET mode; nothing done"; exit 0; }
+log "switch to $TARGET requested"
+
+if [ "$TARGET" = linux ]; then
+    rc=0; to_linux || rc=$?
+    if [ "$rc" -eq 0 ]; then echo linux >"$MODE"; result "ok linux"
+    elif [ "$rc" -eq 45 ]; then echo android >"$MODE"; result "failed linux rc=45 (Android display restored)"
+    else result "failed linux rc=$rc (SSH: bookos gecis linux, or reboot)"; fi
+    exit 0
+fi
+
+# Each Android start is a fresh system_server boot; PackageWatchdog counts those
+# and RescueParty can end at a wipe-data prompt. Allow one start per 5 minutes.
+NOW=$(cut -d. -f1 /proc/uptime)
+LAST=$(tail -n 1 "$STARTS" 2>/dev/null || echo -1000)
+if [ "$LAST" -le "$NOW" ] && [ $((NOW - LAST)) -lt 300 ]; then
+    result "refused android: last Android start $((NOW - LAST)) s ago (cooldown 300 s)"
+    exit 0
+fi
+# Hard cap too: at most 3 Android starts per 30 min (each one is a system_server boot).
+mkdir -p /var/lib/bookos
+N=$(awk -v n="$NOW" '$1 > n - 1800 && $1 <= n' "$STARTS" 2>/dev/null | wc -l)
+if [ "$N" -ge 3 ]; then
+    result "refused android: $N starts in the last 30 min (RescueParty guard)"
+    exit 0
+fi
+echo "$NOW" >>"$STARTS"
+tail -n 20 "$STARTS" >"$STARTS.tmp" && mv -f "$STARTS.tmp" "$STARTS"
+rc=0; run_android "$D/common.sh" "$D/android_mode.sh" || rc=$?
+if [ "$rc" -eq 0 ]; then
+    echo android >"$MODE"; panel_restore; result "ok android"
+elif [ "$rc" -eq 47 ] || [ "$rc" -eq 4 ]; then
+    result "refused android: gate rc=$rc, nothing changed"
+else
+    log "android failed rc=$rc; rolling back to Linux"
+    rb=0; to_linux || rb=$?
+    if [ "$rb" -eq 0 ]; then echo linux >"$MODE"; result "failed android rc=$rc; back in linux"
+    else result "failed android rc=$rc and linux rc=$rb (SSH: bookos gecis linux, or reboot)"; fi
+fi
