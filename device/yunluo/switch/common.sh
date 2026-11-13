@@ -22,6 +22,17 @@ if [ "$(getprop sys.boot_completed)" != 1 ]; then
     exit 4
 fi
 
+# A dead FUSE mount (system_server crashed mid-start) can block sync in
+# uninterruptible sleep, where no signal or timeout gets it back. Run it in the
+# background and wait at most 10 s; a stuck sync must not stall the switch.
+safe_sync() {
+    sync &
+    SP=$!; i=0
+    while [ "$i" -lt 10 ] && kill -0 "$SP" 2>/dev/null; do i=$((i + 1)); sleep 1; done
+    kill -0 "$SP" 2>/dev/null && log "sync still running after 10 s; continuing"
+    return 0
+}
+
 svc_wait() { # service state seconds
     i=0
     while [ "$i" -lt "$3" ]; do

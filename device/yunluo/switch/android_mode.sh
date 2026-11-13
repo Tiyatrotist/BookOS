@@ -76,12 +76,12 @@ while [ "$i" -lt 15 ] && [ -e /sys/class/bluetooth/hci0 ]; do i=$((i + 1)); slee
 # in setBrightness. Unbinding hands the LED back; linux_mode.sh rebinds it.
 BL_DRV=/sys/bus/platform/drivers/led-backlight
 if [ -e "$BL_DRV/bookos-backlight" ]; then
-    printf bookos-backlight >"$BL_DRV/unbind" || log "led-backlight unbind failed"
+    echo -n bookos-backlight >"$BL_DRV/unbind" || log "led-backlight unbind failed"
 fi
 [ -e "$BL_DRV/bookos-backlight" ] && log "warning: led-backlight still bound; Android brightness will fail"
 setprop ctl.restart vendor.light-default
 
-sync
+safe_sync
 log "linux->android: starting Android display stack"
 setprop ctl.start vendor.hwcomposer-2-3
 svc_wait vendor.hwcomposer-2-3 running 10 || { log "hwcomposer did not start"; exit 6; }

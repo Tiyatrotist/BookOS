@@ -1,8 +1,8 @@
-# Android <-> Linux canlı geçiş
+# Android <-> Linux geçişi
 
 ## Kullanıcı bölümü
 
-Tablet açılışta BookOS masaüstüyle gelir. Yeniden başlatmadan Android'e (HyperOS)
+Tablet açılışta BookOS masaüstüyle gelir. Android'e (HyperOS) yeniden başlatmadan
 geçebilir, Android'deyken tekrar BookOS'a dönebilirsiniz.
 
 Üç yol var:
@@ -14,71 +14,77 @@ geçebilir, Android'deyken tekrar BookOS'a dönebilirsiniz.
 2. **Masaüstü:** uygulama menüsünden "Android'e Geç" (onay sorar).
 3. **Komut satırı:** `bookos gecis android`, `bookos gecis linux`, `bookos gecis durum`.
 
-Süre: Android'e geçiş yaklaşık 1 dakika, Linux'a dönüş 1-2 dakika. Ekran bu sürede
-kararabilir veya Android açılış animasyonu görünebilir; tuşlara tekrar tekrar basmayın.
-Geçiş sırasında kaydedilmemiş işler kaybolur (uygulamalar uyarı almadan kapatılır).
+Ne olur, ne kadar sürer (cihazda ölçüldü, 2026-11-13):
+- **Linux → Android:** canlı geçiş, yeniden başlatma yok. Masaüstü kapanır, yaklaşık
+  45 saniye sonra Android kilit ekranı gelir (Android'in kendi açılışı ~20 sn).
+- **Android → Linux:** tablet yeniden başlar ve BookOS ile açılır (~1,5-2 dakika).
+  Android uygulamaları kapanır; kaydedilmemiş işleri önce kaydedin.
 
-Sınırlar:
-- Android'e geçişler arasında en az 5 dakika olmalı (Android'in çökme koruması
-  "fabrika ayarlarına sıfırla" ekranına yol açmasın diye). Daha erken denerseniz geçiş reddedilir.
-- Android açılmazsa (zaman aşımı veya sistem çökme döngüsü) otomatik Linux'a dönülür.
+Bilinen durumlar:
+- Android açıldığında "There's an internal problem with your device" penceresi
+  çıkabilir. BookOS çekirdeğiyle çalışan HyperOS'un uyarısıdır; OK ile kapatın.
+- Android'e geçişler arasında en az 5 dakika olmalı, 30 dakikada en çok 3 geçiş yapılır.
+  Android'in çökme koruması (RescueParty) kısa sürede çok sayıda başlatmayı arıza sayar
+  ve sonunda "veriyi sil" ekranına götürebilir; sınırlar bunu önler. Erken denemeler reddedilir.
+- Android açılmazsa (zaman aşımı veya sistem çökme döngüsü) tablet BookOS'a yeniden başlar.
 - Android'deyken Wi-Fi ve Bluetooth Android'indir; SSH (port 2222) çalışmaya devam eder.
-- Android'deyken `bookos doktor` "masaüstü hazır değil" diye uyarabilir; bu normaldir.
 
 ## Teknik bölüm
 
-Canlı geçiştir: yeniden başlatma yok, slot değişimi yok, bölüm/bootloader yazımı yok.
-Slot B (kurtarma çapası) hiçbir şekilde kullanılmaz.
+Slot değişimi yok, bölüm/bootloader yazımı yok; slot B (kurtarma çapası) kullanılmaz.
 
 Parçalar (`device/yunluo/`):
-- `switch/bookos-switchd.py` (Debian chroot, root, `bookos-start.sh` sshd'den sonra başlatır):
-  `/dev/input/event*` salt okunur açılır (grab yok), ses tuşu taşıyan, adı `BookOS` ile
-  başlamayan aygıtlar yetenekle seçilir; iki ses tuşu 2 sn basılı kalınca (`Chord`) 30 sn
-  bekleme süresiyle `bookos-switch <hedef>` çağırır. Aygıtlar 10 sn'de bir yeniden taranır.
+- `switch/bookos-switchd.py` (Debian chroot, root, `bookos-start.sh` başlatır):
+  `/dev/input/event*` salt okunur açılır (grab yok); ses tuşu taşıyan ve adı `BookOS` ile
+  başlamayan aygıtlar seçilir (yunluo'da `mtk-pmic-keys` = Ses Artır + Güç, `mtk-kpd` =
+  Ses Azalt). İki ses tuşu 2 sn basılı kalınca 30 sn bekleme süresiyle
+  `bookos-switch <hedef>` çağırır.
 - `libexec/bookos-switch` (root, sudoers'ta `android` ve `linux` olarak sabit): argümanı
-  doğrular, kendini ayırır (`setsid`), `/run/bookos-switch.lock` ile tek geçişe izin verir,
-  Android tarafı betiklerini kök sahipli kopyalardan (`/usr/local/libexec/bookos/android/`)
-  `/dev` altında geçici dosyaya yazıp çalıştırır (`/data` yolu çözülmez).
-- `switch/common.sh`: seri no / slot A / kilitsiz bootloader / `bookos.runtime=1` kapısı
-  (çıkış 47) ve `sys.boot_completed=1` şartı (çıkış 4); ikisinde de hiçbir şey değişmez.
-- `switch/android_mode.sh`: masaüstü ve devralmaları (seat broker, dokunmatik köprüsü, OSK,
-  güç tuşu, ses yolu, NetworkManager, Bluetooth köprüsü) kapatılır; `card0` tutan süreç
-  kalmadığı doğrulanır; `bookos-mtk-pq-bypass vendor`; ses HAL + audioserver; Wi-Fi iade
-  (`/dev/wmtWifi` 0); sonra sırayla `vendor.hwcomposer-2-3`, `pq-2-2`, `surfaceflinger`,
-  Wi-Fi HAL, `wificond`, `zygote`. Başarı = 15 sn boyunca aynı `system_server` PID'si
-  (`sys.boot_completed` zaten 1 olduğu için kanıt değildir). PID iki kez değişirse (çökme
-  döngüsü) çıkış 3.
-- `switch/linux_mode.sh` + `bookos-gui.sh` + `bookos-network.sh` + Bluetooth başlatıcı:
-  zygote orderly durdurulur, sonra açılıştaki yol aynen çalışır.
-- `sys.boot_completed` hiçbir zaman yazılmaz veya 0'a çekilmez; BootMonitor yeniden kurulmaz.
+  doğrular, kendini ayırır (`setsid`), tek geçişe izin verir, Android tarafı betiklerini kök
+  sahipli kopyalardan `/dev` altında geçici dosyaya yazıp çalıştırır. Android başlatma
+  zamanları duvar saatiyle `/var/lib/bookos/switch-android-starts` içinde tutulur (uptime
+  her açılışta sıfırlandığı için kullanılmaz).
+- `switch/common.sh`: cihaz/slot kapısı (çıkış 47), `sys.boot_completed=1` şartı (çıkış 4),
+  `safe_sync` (çöken system_server'ın bıraktığı FUSE bağlantısı `sync`'i sonsuza dek
+  bekletebildi; arka planda en çok 10 sn beklenir).
+- `switch/android_mode.sh`: masaüstü ve devralmaları kapatır, `card0` boşalır,
+  `bookos-mtk-pq-bypass vendor`, ses ve Wi-Fi iadesi. Sonra:
+  - **Arka ışık:** BookOS çekirdeğindeki `led-backlight` sürücüsü `lcd-backlight` LED'inin
+    sysfs yazmasını kapatır (`led_sysfs_disable`); Android'in ışık HAL'i EBUSY alır ve
+    system_server `setBrightness`'ta çöker. `bookos-backlight` aygıtı sürücüden ayrılır
+    (`unbind`, `echo -n` ile tek yazım: toybox `printf` sysfs'e parça parça yazıp ENODEV
+    aldı) ve `vendor.light-default` yeniden başlatılır. Bir sonraki açılışta sürücü tekrar bağlanır.
+  - **zygote onrestart:** `ctl.start zygote`, init'in `init.zygote64.rc` içindeki onrestart
+    adımlarını çalıştırmaz; netd yeniden başlamazsa system_server `DnsManager`'da çöker.
+    Elle tekrarlanır: `vdc volume abort_fuse`, audioserver, cameraserver, media, media.tuner
+    (bu cihazda yok, zararsız), netd, wificond. `zygote_secondary` durdurulup zygote ile başlatılır.
+  - Başarı = 15 sn boyunca aynı `system_server` PID'si; PID iki kez değişirse çıkış 3.
+- `switch/linux_mode.sh`: yeniden başlatma. Önce `svc power reboot bookos-linux` denenir; bu
+  kök (kernel alanı) kabuktan 0 dönüp hiçbir şey yapmadı, bu yüzden 20 sn sonra
+  `setprop sys.powerctl reboot,bookos-linux` ile init'e bırakılır. Açılış nedeni
+  `reboot,bookos-linux` olarak kaydedilir.
+- Masaüstünü canlı sistemde yeniden başlatmak denendi: KWin seat broker ile yarışıp D-Bus
+  doğrulamasıyla (`dbus_pending_call_block ... pending != NULL`) çöktü ve `bookos-gui.sh`
+  X11 yedeğine düştü. Bu yarış normal açılışta da nadiren görülüyor (175 başlatmada 10);
+  çözülene kadar dönüş yeniden başlatmayla yapılır.
+- `sys.boot_completed` hiçbir zaman yazılmaz; BootMonitor yeniden kurulmaz.
 
-Durum: `/run/bookos-mode` (android|linux), `/run/bookos-switch.result`.
-Günlük: `/mnt/android-data/local/tmp/bookos-switch.log` (256 KB'ta `.1`e döner; dizin
-gerçek yolu doğrulanamazsa `/var/log/bookos-switch.log`). Android başlatma zamanları
-`/var/lib/bookos/switch-android-starts` içinde (5 dk bekleme için).
+Durum: `/run/bookos-mode`, `/run/bookos-switch.result`.
+Günlük: `/mnt/android-data/local/tmp/bookos-switch.log`.
 
-Hata geri alma: Android açılmazsa sarmalayıcı Linux'a döner. Linux dönüşü başarısız olursa
-(`bookos-gui.sh` 46/48/49 çıkışları) Android'e geri DÖNÜLMEZ; açılıştaki hata davranışı aynıdır
-(ekran kararır, SSH açık). `bookos-gui.sh` 45 ise Android'i kendisi geri başlatır.
-
-Kurulum: `install-ui.sh` dosyaları yükler. Sudoers satırları yalnızca `sudo bookos-harden-sudo`
-ile mevcut cihaza gelir; o çalıştırılmadan "Android'e Geç" menüsü ve `bookos gecis` sudo'da
-takılır (tuş kombinasyonu root olduğu için sudoers'tan bağımsız çalışır).
+Kurulum: `install-ui.sh`. Sudoers satırları mevcut cihaza `sudo bookos-harden-sudo` ile gelir;
+tuş kombinasyonu root olduğu için sudoers'tan bağımsız çalışır.
 
 ## Takılırsa
 
-1. Ekran kararmış ama cihaz yanıt veriyorsa: SSH (`ssh -p 2222 ...`, Wi-Fi yoksa USB/adb
-   yönlendirmesi) ile `sudo bookos gecis linux`, ardından `bookos gecis durum` ve günlük.
-2. Takılı kalan geçiş kilidi yoksa durum dosyası şaşmışsa: `sudo rm /run/bookos-mode`
-   (mod ekrandaki süreçlerden yeniden tahmin edilir).
-3. Hiçbiri olmazsa: cihazı yeniden başlatın (güç tuşu uzun basış veya Ses Azalt + Güç
-   zorla kapatma). Açılış her zaman BookOS'a döner; Android'e kalıcı geçiş yoktur.
-4. Kurtarma ekranı "veriyi sil" sorarsa onaylamayın; slot B kurtarma çapası ayrı belgelenmiştir.
+1. SSH (`ssh -p 2222 ...`, Wi-Fi yoksa USB/adb yönlendirmesi) ile `sudo bookos gecis linux`.
+2. Hiçbiri olmazsa cihazı yeniden başlatın (güç tuşu uzun basış). Açılış her zaman BookOS'a döner.
+3. Kurtarma ekranı "veriyi sil" sorarsa onaylamayın; ekrana dokunmadan bekleyin (120 sn sonra
+   kendiliğinden yeniden başlar) veya güç tuşuyla yeniden başlatın.
 
-## Doğrulanmamış cihaz varsayımları (ilk denemeden önce salt okunur kontrol edin)
+## Açık konu
 
-- `getprop | grep init.svc` içinde ek servisler (zygote_secondary, wpa_supplicant HAL, BT HAL).
-- Ses tuşlarının hangi `/proc/bus/input/devices` aygıtlarında olduğu.
-- `/dev/wmtWifi` değerine 0 yazılabildiği.
-- PackageWatchdog / RescueParty eşikleri (5 dk bekleme bir tahmindir).
-- Ses Artır/Azalt tuşlarının Linux'ta (KWin) olay almadığı; Android erişilebilirlik 3 sn kısayolu.
+Her normal açılışta da system_server, BookOS ekranı devralmadan önce (~28. sn) aynı arka ışık
+EBUSY hatasıyla bir kez çöküyor; bu RescueParty sayacına eklenir. Kalıcı çözüm çekirdekte:
+`led-backlight`'ın `led_sysfs_disable` çağrısını kaldırmak ya da sürücüyü BookOS masaüstü
+başlarken bağlamak (yeni çekirdek derlemesi ve slot A yazımı gerektirir).

@@ -51,16 +51,12 @@ run_android() {
 }
 panel_restore() { "$CHROOT" /proc/1/root /system/bin/sh -s -- restore <"$D/bookos-backlight.sh" >>"$LOG" 2>&1 9>&- || true; }
 
+# Android -> Linux is a clean reboot: every boot comes up in BookOS. Restarting
+# the desktop on the live system was tried on the device and KWin raced the seat
+# broker (D-Bus assertion) until bookos-gui.sh fell back to X11; the boot path
+# is the tested one. svc power reboot lets Android shut apps down properly.
 to_linux() {
-    rc=0
-    run_android "$D/common.sh" "$D/linux_mode.sh" || rc=$?
-    [ "$rc" -eq 47 ] || [ "$rc" -eq 4 ] && return "$rc"
-    run_android "$D/bookos-gui.sh" || rc=$?
-    # gui.sh exit 45 already restored Android itself.
-    [ "$rc" -eq 0 ] || return "$rc"
-    run_android "$D/bookos-network.sh" || log "network start returned $?"
-    /usr/bin/nohup /usr/local/sbin/bookos-start-bluetooth </dev/null >/dev/null 2>&1 9>&- &
-    return 0
+    run_android "$D/common.sh" "$D/linux_mode.sh" || return $?
 }
 
 [ "$(current)" = "$TARGET" ] && { result "already in $TARGET mode; nothing done"; exit 0; }
@@ -68,15 +64,16 @@ log "switch to $TARGET requested"
 
 if [ "$TARGET" = linux ]; then
     rc=0; to_linux || rc=$?
-    if [ "$rc" -eq 0 ]; then echo linux >"$MODE"; result "ok linux"
-    elif [ "$rc" -eq 45 ]; then echo android >"$MODE"; result "failed linux rc=45 (Android display restored)"
-    else result "failed linux rc=$rc (SSH: bookos gecis linux, or reboot)"; fi
+    if [ "$rc" -eq 0 ]; then result "ok linux: rebooting into BookOS"
+    else result "failed linux rc=$rc (reboot the tablet: it always starts BookOS)"; fi
     exit 0
 fi
 
 # Each Android start is a fresh system_server boot; PackageWatchdog counts those
 # and RescueParty can end at a wipe-data prompt. Allow one start per 5 minutes.
-NOW=$(cut -d. -f1 /proc/uptime)
+# Wall-clock seconds: uptime restarts at every boot, so an uptime stamp from the
+# previous boot can look recent. RescueParty's counters also outlive reboots.
+NOW=$(date +%s)
 LAST=$(tail -n 1 "$STARTS" 2>/dev/null || echo -1000)
 if [ "$LAST" -le "$NOW" ] && [ $((NOW - LAST)) -lt 300 ]; then
     result "refused android: last Android start $((NOW - LAST)) s ago (cooldown 300 s)"
@@ -99,6 +96,6 @@ elif [ "$rc" -eq 47 ] || [ "$rc" -eq 4 ]; then
 else
     log "android failed rc=$rc; rolling back to Linux"
     rb=0; to_linux || rb=$?
-    if [ "$rb" -eq 0 ]; then echo linux >"$MODE"; result "failed android rc=$rc; back in linux"
-    else result "failed android rc=$rc and linux rc=$rb (SSH: bookos gecis linux, or reboot)"; fi
+    if [ "$rb" -eq 0 ]; then result "failed android rc=$rc; rebooting into BookOS"
+    else result "failed android rc=$rc and reboot rc=$rb (reboot the tablet: it always starts BookOS)"; fi
 fi

@@ -99,12 +99,16 @@ class ModeScriptTest(unittest.TestCase):
         # The panel LED goes back to Android's lights HAL and returns to Linux.
         self.order('android_mode.sh', 'led-backlight', '/unbind', 'ctl.restart vendor.light-default',
                    'ctl.start vendor.hwcomposer-2-3')
-        self.assertIn('/bind"', (SW / 'linux_mode.sh').read_text())
         self.order('android_mode.sh', 'reap ||', 'drm_holders)', 'ctl.start vendor.audio-hal',
                    'ctl.start vendor.hwcomposer-2-3')
 
-    def test_linux_stops_framework(self):
-        self.order('linux_mode.sh', 'sync', 'ctl.stop zygote')
+    def test_linux_is_an_orderly_reboot(self):
+        # The live desktop restart raced the seat broker on the device; the way
+        # back is a reboot, framework-orderly first, init as the fallback.
+        self.order('linux_mode.sh', 'safe_sync', 'svc power reboot bookos-linux',
+                   'sys.powerctl reboot,bookos-linux')
+        wrapper = (DEVICE / 'libexec/bookos-switch').read_text()
+        self.assertNotIn('bookos-gui.sh" ||', wrapper)
 
     def test_boot_monitor_not_rearmed(self):
         for f in SW.glob('*.sh'):

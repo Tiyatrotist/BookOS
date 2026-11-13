@@ -1,29 +1,16 @@
-# Android -> Linux, first half: quiesce Android's framework in an orderly way.
-# libexec/bookos-switch then runs bookos-gui.sh (display, touch, desktop),
-# bookos-network.sh and the Bluetooth starter, the same as at boot.
-log "android->linux: syncing and stopping the framework"
-sync
-setprop ctl.stop zygote
-svc_wait zygote stopped 20 || log "zygote did not stop in 20 s; bookos-gui.sh will retry"
-# KWin aborts if hwcomposer still owns DRM when the desktop starts, so release
-# the display stack here and wait for it instead of relying on gui.sh alone.
-for SVC in bootanim surfaceflinger pq-2-2 vendor.hwcomposer-2-3; do setprop ctl.stop "$SVC"; done
-svc_wait surfaceflinger stopped 15 || log "surfaceflinger did not stop in 15 s"
-svc_wait vendor.hwcomposer-2-3 stopped 15 || log "hwcomposer did not stop in 15 s"
-i=0
-while [ "$i" -lt 10 ]; do
-    HELD=
-    for P in /proc/[0-9]*; do
-        ls -l "$P/fd" 2>/dev/null | grep -q 'dri/card0' && HELD="$HELD ${P#/proc/}"
-    done
-    [ -z "$HELD" ] && break
-    i=$((i + 1)); sleep 1
-done
-[ -n "$HELD" ] && log "card0 still held by:$HELD"
-# Take the panel LED back for the desktop (see android_mode.sh).
-BL_DRV=/sys/bus/platform/drivers/led-backlight
-if [ -d "$BL_DRV" ] && [ ! -e "$BL_DRV/bookos-backlight" ]; then
-    printf bookos-backlight >"$BL_DRV/bind" || log "led-backlight bind failed"
+# Android -> Linux: reboot into BookOS. Every boot starts the BookOS desktop, so
+# this is the reliable way back (see libexec/bookos-switch for why the desktop
+# is not restarted on the live system). The led-backlight driver binds again at
+# boot, so nothing else needs undoing.
+log "android->linux: rebooting into BookOS"
+safe_sync
+if pidof system_server >/dev/null 2>&1; then
+    # Orderly framework shutdown first: apps are stopped and their data flushed.
+    # On the device it returned 0 without rebooting when run from this root
+    # (kernel-domain) shell, so success is judged by still being alive.
+    /system/bin/timeout 30 /system/bin/svc power reboot bookos-linux
+    sleep 20
+    log "framework reboot did not happen; asking init directly"
 fi
-sync
+setprop sys.powerctl reboot,bookos-linux
 exit 0
