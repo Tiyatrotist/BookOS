@@ -89,7 +89,17 @@ class ModeScriptTest(unittest.TestCase):
 
     def test_android_start_order(self):
         self.order('android_mode.sh', 'bookos-mtk-pq-bypass vendor', 'ctl.start vendor.hwcomposer-2-3',
-                   'ctl.start pq-2-2', 'ctl.start surfaceflinger', 'ctl.start wificond', 'ctl.start zygote')
+                   'ctl.start pq-2-2', 'ctl.start surfaceflinger', 'ctl.start vendor.wifi_hal_legacy',
+                   'ctl.restart "$SVC"', 'ctl.stop zygote_secondary', 'ctl.start zygote\n',
+                   'ctl.start zygote_secondary')
+        # zygote's onrestart set (init.zygote64.rc) must be replayed, netd above all.
+        text = (SW / 'android_mode.sh').read_text()
+        for svc in ('audioserver', 'cameraserver', 'media.tuner', 'netd', 'wificond', 'abort_fuse'):
+            self.assertIn(svc, text)
+        # The panel LED goes back to Android's lights HAL and returns to Linux.
+        self.order('android_mode.sh', 'led-backlight', '/unbind', 'ctl.restart vendor.light-default',
+                   'ctl.start vendor.hwcomposer-2-3')
+        self.assertIn('/bind"', (SW / 'linux_mode.sh').read_text())
         self.order('android_mode.sh', 'reap ||', 'drm_holders)', 'ctl.start vendor.audio-hal',
                    'ctl.start vendor.hwcomposer-2-3')
 

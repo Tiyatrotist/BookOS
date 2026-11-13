@@ -71,6 +71,16 @@ printf 0 >/dev/wmtWifi 2>/dev/null || log "wmtWifi 0 not accepted; Android's HAL
 i=0
 while [ "$i" -lt 15 ] && [ -e /sys/class/bluetooth/hci0 ]; do i=$((i + 1)); sleep 1; done
 
+# Backlight: the BookOS kernel's led-backlight driver calls led_sysfs_disable()
+# on lcd-backlight, so Android's lights HAL gets EBUSY and system_server dies
+# in setBrightness. Unbinding hands the LED back; linux_mode.sh rebinds it.
+BL_DRV=/sys/bus/platform/drivers/led-backlight
+if [ -e "$BL_DRV/bookos-backlight" ]; then
+    printf bookos-backlight >"$BL_DRV/unbind" || log "led-backlight unbind failed"
+fi
+[ -e "$BL_DRV/bookos-backlight" ] && log "warning: led-backlight still bound; Android brightness will fail"
+setprop ctl.restart vendor.light-default
+
 sync
 log "linux->android: starting Android display stack"
 setprop ctl.start vendor.hwcomposer-2-3
@@ -79,9 +89,21 @@ setprop ctl.start pq-2-2
 setprop ctl.start surfaceflinger
 svc_wait surfaceflinger running 15 || { log "surfaceflinger did not start"; exit 6; }
 setprop ctl.start vendor.wifi_hal_legacy
-setprop ctl.start wificond
+# ctl.stop/ctl.start skip zygote's "onrestart" actions (init.zygote64.rc), which
+# Android relies on after system_server dies. Without the netd restart the new
+# system_server crashes in DnsManager. Do them by hand, as init would.
+/system/bin/vdc volume abort_fuse >/dev/null 2>&1 &
+for SVC in audioserver cameraserver media media.tuner netd wificond; do
+    setprop ctl.restart "$SVC"
+done
+sleep 2
+# zygote_secondary was left running since boot; a stop (unlike a crash) runs no
+# onrestart, so restart it cleanly next to the new zygote.
+setprop ctl.stop zygote_secondary
+svc_wait zygote_secondary stopped 10 || log "zygote_secondary did not stop"
 log "linux->android: starting zygote"
 setprop ctl.start zygote
+setprop ctl.start zygote_secondary
 
 # sys.boot_completed is already 1, so it proves nothing: require one stable
 # system_server. Two PID changes mean a crash loop, which can end in RescueParty.
