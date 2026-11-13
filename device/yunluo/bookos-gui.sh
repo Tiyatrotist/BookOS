@@ -122,16 +122,11 @@ WAYLAND_READY="$ROOTFS_MOUNT/run/user/1000/bookos-wayland-ready"
 rm -f "$DESKTOP_READY"
 rm -f "$WAYLAND_READY"
 
-# Real Plymouth owns DRM only before the desktop. A failure must not prevent the
-# desktop or SSH from starting. The outer timeout also bounds driver stalls.
-if [ -f "$ROOTFS_MOUNT/usr/local/lib/bookos/boot-splash.py" ]; then
-    chroot "$ROOTFS_MOUNT" /usr/bin/timeout -k 2s 14s \
-        /usr/bin/python3 /usr/local/lib/bookos/boot-splash.py || \
-        echo "Plymouth stage skipped/failed; continuing to the desktop"
-    if pidof plymouthd >/dev/null 2>&1; then
-        echo "Plymouth did not release DRM; not starting a competing desktop. SSH remains available"
-        exit 49
-    fi
+# The old Plymouth splash is retired (install-ui.sh removes it). If a plymouthd
+# is somehow alive it would still own DRM, so keep that guard.
+if pidof plymouthd >/dev/null 2>&1; then
+    echo "Plymouth did not release DRM; not starting a competing desktop. SSH remains available"
+    exit 49
 fi
 
 # The AAL/PQ userspace service is no longer driving this panel. A sysfs value

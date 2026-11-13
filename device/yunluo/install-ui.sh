@@ -166,7 +166,18 @@ else
 fi
 install -Dm 0644 "$SOURCE/audio/volume-prime.wav" \
     /usr/local/share/bookos/volume-prime.wav
-/bin/sh "$SOURCE/plymouth/install.sh"
+# The old Plymouth "infinity" splash is retired: bootanim (Android stage) and the
+# KSplash theme now cover boot, and the splash cost up to 14 s before the desktop.
+# bookos-gui.sh only runs it when boot-splash.py exists, so removing the file and
+# theme (backed up) is enough on devices that still have them.
+if [ -e /usr/local/lib/bookos/boot-splash.py ] || [ -d /usr/share/plymouth/themes/bookos ]; then
+    mkdir -p "$BACKUP/plymouth"
+    [ -e /usr/local/lib/bookos/boot-splash.py ] && \
+        mv -f /usr/local/lib/bookos/boot-splash.py "$BACKUP/plymouth/"
+    [ -d /usr/share/plymouth/themes/bookos ] && \
+        mv -f /usr/share/plymouth/themes/bookos "$BACKUP/plymouth/theme-bookos"
+    echo "Old Plymouth splash removed; backup in $BACKUP/plymouth"
+fi
 # Cosmetic only: a boot-animation failure must not abort the UI install.
 /bin/sh "$SOURCE/bootanim/install.sh" || echo "WARNING: bootanim install failed, continuing" >&2
 # Cosmetic only, like the boot animation: colour schemes, wallpaper, Look-and-Feel.

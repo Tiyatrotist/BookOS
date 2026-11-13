@@ -16,7 +16,7 @@ until it passes there (same rule as `docs/mobile-ux-plan.md`).
 
 | Symptom | Evidence |
 |---|---|
-| Looks like stock Breeze, no BookOS identity after the boot animation | On the installed RC3 only `device/yunluo/bootanim/`, `device/yunluo/plymouth/` and `device/yunluo/maliit/` carry brand cues. Desktop, lock screen, login, Firefox, Konsole are stock. Wave 1 added `device/yunluo/brand/` (tokens, `.colors` schemes, a look-and-feel package) in the repo; none of it is applied on the device yet. |
+| Looks like stock Breeze, no BookOS identity after the boot animation | On the installed RC3 only `device/yunluo/bootanim/` and `device/yunluo/maliit/` carry brand cues. Desktop, lock screen, login, Firefox, Konsole are stock. Wave 1 added `device/yunluo/brand/` (tokens, `.colors` schemes, a look-and-feel package) in the repo; none of it is applied on the device yet. |
 | Identifies as Debian | `/etc/os-release` is Debian's. `device/yunluo/rootfs-overlay/etc/bookos-release` says `VERSION=0.1-yunluo-rc3`; it is only written by the packager (`scripts/package-yunluo-ui.py`) and `scripts/build-rootfs-image.sh` (which stamps `0.1-yunluo`, a second source), and no UI reads it. |
 | Every setting is a Plasma or SSH task | No BookOS settings surface. `device/yunluo/bookos-tablet-ux.sh` applies fixed values once; the owner cannot change them. |
 | Updating means an engineer at a PC | `scripts/build.sh` builds an RC bundle; `device/yunluo/install-ui.sh` installs it as root over SSH/adb. No version the user can see, no rollback they can run. |
@@ -72,7 +72,7 @@ from the file; do not hand-check.
 **What must change to reconcile (status as of this review):**
 1. Replace hand-copied hexes with token reads: `device/yunluo/maliit/Keyboard.qml`, `device/yunluo/maliit/bookos/BKey.qml` (QML cannot read JSON at runtime, so generate a QML colour file from the tokens at build time, as `brand/gen_color_schemes.py` does for `.colors`), `device/yunluo/bootanim/render_bootanim.py`, `device/yunluo/bootanim/ksplash/contents/splash/Splash.qml`. Update `tests/test_osk_keys.py` and `tests/test_keyboard_overrides.py` only if they assert hex values.
 2. Plasma colour scheme: `BookOSDark.colors` and `BookOSLight.colors` already exist in `device/yunluo/brand/color-schemes/` (generated). Still to do: install them and set `AccentColor` in `kdeglobals` from `device/yunluo/bookos-tablet-ux.sh` (which today sets none of this: it only touches `kwinrc breezerc dolphinrc konsolerc plasmanotifyrc powerdevilrc`), with backup.
-3. Plymouth (`device/yunluo/plymouth/render-assets.py`, a PIL script, so host-side only) and KSplash (`Splash.qml` has a literal `#4cc9f0`): make both read the token. The Plymouth script contains no colour literal today; check where its colours come from before claiming it is on-token.
+3. The old Plymouth splash was removed on 2026-11-13 (it ran after the Android boot animation, cost up to 14 s and did not match the brand). KSplash (`Splash.qml`) must read the tokens.
 4. Wallpaper set (dark and light, rendered at 1200x2000 native and checked at 1600x960 logical): rendered on the tablet with PyQt6 offscreen, committed as PNG.
 5. SDDM/lock screen background, cursor and icon theme choice (keep Breeze icons; recolour is P2), Firefox and Konsole profiles (Konsole colour scheme from tokens).
 6. `/etc/os-release`: `NAME="BookOS"`, `ID=bookos`, `ID_LIKE=debian`, `VERSION_ID`, `PRETTY_NAME`, `HOME_URL`. `bookos-release` and `os-release` share one version source (test that they agree).
