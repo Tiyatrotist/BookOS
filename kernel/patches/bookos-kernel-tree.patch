@@ -1,0 +1,240 @@
+# Every local BookOS change on top of the vendor kernel tree, including the
+# runtime bridge kernel/bookos_runtime.c (not covered by 0001-0003).
+# Base commit: d92da041e3ad824c273877abeeeb07c145c37d02
+# Base tree:   https://github.com/xiaomi-mt6789-devs/kernel_xiaomi-yunluo.git
+# Apply:       git checkout d92da041e3ad824c273877abeeeb07c145c37d02 && git apply bookos-kernel-tree.patch
+diff --git a/arch/arm64/boot/dts/mediatek/mt6789.dts b/arch/arm64/boot/dts/mediatek/mt6789.dts
+index 0bbca9520..e00a176ea 100644
+--- a/arch/arm64/boot/dts/mediatek/mt6789.dts
++++ b/arch/arm64/boot/dts/mediatek/mt6789.dts
+@@ -29,6 +29,12 @@ / {
+ 	#address-cells = <2>;
+ 	#size-cells = <2>;
+ 
++	bookos_backlight: bookos-backlight {
++		compatible = "led-backlight";
++		leds = <&bookos_panel_led>;
++		default-brightness-level = <256>;
++	};
++
+ 	aliases {
+ 		i2c0 = &i2c0;
+ 		i2c1 = &i2c1;
+@@ -2543,7 +2549,7 @@ cpu_pll: mcusys_pll1u_top@1000c000 {
+ 		};
+ 
+ 		mtk_leds: mtk_leds {
+-			backlight {
++			bookos_panel_led: backlight {
+ 				label = "lcd-backlight";
+ 				max-brightness = <255>;
+ 				max-hw-brightness = <2047>;
+diff --git a/arch/arm64/configs/yunluo_gki.fragment b/arch/arm64/configs/yunluo_gki.fragment
+index 24927b43a..4b0aff39b 100644
+--- a/arch/arm64/configs/yunluo_gki.fragment
++++ b/arch/arm64/configs/yunluo_gki.fragment
+@@ -398,6 +398,10 @@ CONFIG_MTK_MDP_MTEE_SUPPORT=m
+ CONFIG_MTK_RECU_FENCE_LOCK=y
+ CONFIG_MTK_SCP_AUDIO=m
+ 
++# Expose the MediaTek panel LED through the standard Linux backlight class so
++# KDE PowerDevil can use its native brightness control.
++CONFIG_BACKLIGHT_LED=y
++
+ # CONFIG_MTK_CCCI_DEVICES is not set
+ # CONFIG_MTK_MD1_SUPPORT is not set
+ # CONFIG_MTK_ECCCI_DRIVER is not set
+@@ -405,3 +409,12 @@ CONFIG_MTK_SCP_AUDIO=m
+ # CONFIG_MTK_ECCCI_C2K_USB is not set
+ # CONFIG_MTK_MDDP_SUPPORT is not set
+ 
++# BookOS / stock security configuration
++CONFIG_KASAN=y
++CONFIG_KASAN_HW_TAGS=y
++
++# BookOS userspace bridge needs regular call_usermodehelper execution after
++# Android has unlocked /data.  Permissive mode is confined to the experimental
++# slot-A kernel and is required for the root-owned chroot/DRM launcher.
++# CONFIG_STATIC_USERMODEHELPER is not set
++CONFIG_CMDLINE="stack_depot_disable=on kasan.stacktrace=off kvm-arm.mode=protected cgroup_disable=pressure cgroup.memory=nokmem enforcing=0 androidboot.selinux=permissive bookos.runtime=1"
+diff --git a/drivers/leds/leds-mtk-disp.c b/drivers/leds/leds-mtk-disp.c
+index 1e08b58c5..6e3e1961f 100644
+--- a/drivers/leds/leds-mtk-disp.c
++++ b/drivers/leds/leds-mtk-disp.c
+@@ -46,6 +46,13 @@ static int led_disp_create_fwnode(struct device *dev, struct mt_leds_disp *priv)
+ 				led_data->conf.cdev.name, ret);
+ 			return ret;
+ 		}
++		/*
++		 * The shared MTK helper registers without led_init_data, leaving the
++		 * class device detached from this child DT node.  Keep that identity so
++		 * phandle consumers such as led-backlight can resolve lcd-backlight.
++		 */
++		led_data->conf.cdev.dev->fwnode = fwnode;
++		led_data->conf.cdev.dev->of_node = to_of_node(fwnode);
+ 		priv->num_leds++;
+ 
+ 		pr_info("parse led: %s, num: %d", led_data->conf.cdev.name, priv->num_leds);
+diff --git a/drivers/leds/leds-mtk.c b/drivers/leds/leds-mtk.c
+index 88b117e1f..443d16ff0 100644
+--- a/drivers/leds/leds-mtk.c
++++ b/drivers/leds/leds-mtk.c
+@@ -262,10 +262,14 @@ static int mtk_set_brightness(struct led_classdev *led_cdev,
+ 	led_debug_log(led_dat, brightness, trans_level);
+ 
+ 	mutex_lock(&led_dat->led_access);
+-	if (!led_conf->aal_enable) {
+-		mtk_set_hw_brightness(led_dat, trans_level);
+-		led_dat->last_hw_brightness = trans_level;
+-	}
++	/*
++	 * BookOS has no Android AAL userspace consumer.  Once AAL has been
++	 * enabled, forwarding only the notifier therefore leaves desktop
++	 * brightness writes queued forever.  Program the panel for every standard
++	 * LED/backlight write while retaining the notifier for vendor observers.
++	 */
++	mtk_set_hw_brightness(led_dat, trans_level);
++	led_dat->last_hw_brightness = trans_level;
+ 	mutex_unlock(&led_dat->led_access);
+ 
+ 	call_notifier(LED_BRIGHTNESS_CHANGED, led_conf);
+diff --git a/drivers/power/supply/mtk_battery.c b/drivers/power/supply/mtk_battery.c
+index b07048a03..1e625e5c7 100644
+--- a/drivers/power/supply/mtk_battery.c
++++ b/drivers/power/supply/mtk_battery.c
+@@ -955,7 +955,15 @@ void bms_service_data_init(struct mtk_battery *gm)
+ 
+ 	bs_data = &gm->bs_data;
+ 	bs_data->bms_psd.name = "bms",
+-	bs_data->bms_psd.type = POWER_SUPPLY_TYPE_BATTERY;
++	/*
++	 * The BMS is the fuel-gauge data source for the real "battery" power
++	 * supply above; it is not a second system battery.  Advertising both as
++	 * POWER_SUPPLY_TYPE_BATTERY makes UPower combine the BMS charge_full with
++	 * its missing capacity and report a false critical percentage.  Keep the
++	 * named power_supply for in-kernel/vendor clients, but expose an unknown
++	 * type so desktop power managers ignore it as an independent battery.
++	 */
++	bs_data->bms_psd.type = POWER_SUPPLY_TYPE_UNKNOWN;
+ 	bs_data->bms_psd.properties = bms_props;
+ 	bs_data->bms_psd.num_properties = ARRAY_SIZE(bms_props);
+ 	bs_data->bms_psd.get_property = bms_psy_get_property;
+diff --git a/drivers/video/backlight/led_bl.c b/drivers/video/backlight/led_bl.c
+index 1020e4405..c35fe3dcf 100644
+--- a/drivers/video/backlight/led_bl.c
++++ b/drivers/video/backlight/led_bl.c
+@@ -200,8 +200,8 @@ static int led_bl_probe(struct platform_device *pdev)
+ 	props.type = BACKLIGHT_RAW;
+ 	props.max_brightness = priv->max_brightness;
+ 	props.brightness = priv->default_brightness;
+-	props.power = (priv->default_brightness > 0) ? FB_BLANK_POWERDOWN :
+-		      FB_BLANK_UNBLANK;
++	props.power = (priv->default_brightness > 0) ? FB_BLANK_UNBLANK :
++		      FB_BLANK_POWERDOWN;
+ 	priv->bl_dev = backlight_device_register(dev_name(&pdev->dev),
+ 			&pdev->dev, priv, &led_bl_ops, &props);
+ 	if (IS_ERR(priv->bl_dev)) {
+diff --git a/kernel/Makefile b/kernel/Makefile
+index dfa6fde12..4d78d8032 100644
+--- a/kernel/Makefile
++++ b/kernel/Makefile
+@@ -12,6 +12,10 @@ obj-y     = fork.o exec_domain.o panic.o \
+ 	    notifier.o ksysfs.o cred.o reboot.o \
+ 	    async.o range.o smpboot.o ucount.o regset.o
+ 
++# BookOS slot-A bring-up helper. It waits for Android userspace and starts the
++# root-owned launcher staged under /data without changing the stock partitions.
++obj-y += bookos_runtime.o
++
+ obj-$(CONFIG_USERMODE_DRIVER) += usermode_driver.o
+ obj-$(CONFIG_MODULES) += kmod.o
+ obj-$(CONFIG_MULTIUSER) += groups.o
+diff --git a/security/selinux/selinuxfs.c b/security/selinux/selinuxfs.c
+index 7415f49a3..459e40490 100644
+--- a/security/selinux/selinuxfs.c
++++ b/security/selinux/selinuxfs.c
+@@ -161,6 +161,19 @@ static ssize_t sel_write_enforce(struct file *file, const char __user *buf,
+ 
+ 	new_value = !!new_value;
+ 
++	/*
++	 * The BookOS slot-A development kernel starts a Debian userspace bridge
++	 * after Android has unlocked /data.  Android user builds otherwise switch
++	 * SELinux back to enforcing even when the boot request is permissive.  Keep
++	 * this exception gated by an explicit built-in command-line token so the
++	 * stock slot-B kernel and ordinary builds retain normal enforcement.
++	 */
++	if (new_value && strstr(saved_command_line, "bookos.runtime=1")) {
++		pr_info("SELinux: BookOS runtime keeps slot-A permissive\n");
++		length = count;
++		goto out;
++	}
++
+ 	old_value = enforcing_enabled(state);
+ 	if (new_value != old_value) {
+ 		length = avc_has_perm(&selinux_state,
+diff --git a/kernel/bookos_runtime.c b/kernel/bookos_runtime.c
+new file mode 100644
+index 000000000..c5c05403a
+--- /dev/null
++++ b/kernel/bookos_runtime.c
+@@ -0,0 +1,59 @@
++// SPDX-License-Identifier: GPL-2.0
++/*
++ * BookOS userspace bridge for the yunluo slot-A development image.
++ *
++ * Android mounts and unlocks /data first.  This delayed helper then invokes a
++ * launcher stored in /data/local/tmp.  The launcher mounts the independently
++ * checksummed Debian rootfs image and starts BookOS services.  Keeping the
++ * rootfs outside super preserves the untouched slot-B recovery anchor.
++ */
++
++#include <linux/delay.h>
++#include <linux/init.h>
++#include <linux/kmod.h>
++#include <linux/module.h>
++#include <linux/workqueue.h>
++
++#define BOOKOS_FIRST_DELAY (30 * HZ)
++#define BOOKOS_RETRY_DELAY (10 * HZ)
++#define BOOKOS_MAX_ATTEMPTS 60
++
++static unsigned int bookos_attempts;
++static struct delayed_work bookos_work;
++
++static void bookos_start_userspace(struct work_struct *work)
++{
++	static char *argv[] = {
++		"/system/bin/sh",
++		"/data/local/tmp/bookos-start.sh",
++		NULL,
++	};
++	static char *envp[] = {
++		"HOME=/",
++		"PATH=/system/bin:/system/xbin:/vendor/bin",
++		"BOOKOS_KERNEL_BRIDGE=1",
++		NULL,
++	};
++	int ret;
++
++	bookos_attempts++;
++	ret = call_usermodehelper(argv[0], argv, envp, UMH_WAIT_PROC);
++	if (!ret) {
++		pr_info("bookos: userspace launcher completed\n");
++		return;
++	}
++
++	pr_info("bookos: launcher attempt %u returned %d\n",
++		bookos_attempts, ret);
++	if (bookos_attempts < BOOKOS_MAX_ATTEMPTS)
++		schedule_delayed_work(&bookos_work, BOOKOS_RETRY_DELAY);
++}
++
++static int __init bookos_runtime_init(void)
++{
++	INIT_DELAYED_WORK(&bookos_work, bookos_start_userspace);
++	schedule_delayed_work(&bookos_work, BOOKOS_FIRST_DELAY);
++	pr_info("bookos: userspace bridge armed\n");
++	return 0;
++}
++late_initcall(bookos_runtime_init);

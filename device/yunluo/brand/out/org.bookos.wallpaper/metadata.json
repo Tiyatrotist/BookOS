@@ -1,0 +1,16 @@
+{
+    "KPackageStructure": "Wallpaper/Images",
+    "KPlugin": {
+        "Authors": [
+            {
+                "Name": "BookOS"
+            }
+        ],
+        "Description": "BookOS sonsuzluk işareti duvar kâğıdı",
+        "Id": "org.bookos.wallpaper",
+        "License": "GPL-2.0-or-later",
+        "Name": "BookOS",
+        "Name[tr]": "BookOS",
+        "Version": "2.0"
+    }
+}
